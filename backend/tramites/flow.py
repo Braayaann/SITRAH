@@ -12,7 +12,7 @@ STAGES = [
     ("contabilidad", "Revisión de Contabilidad", "contabilidad"),
     ("pago", "Pago y cierre", "contabilidad"),
 ]
-SPECIALTIES = {"pregrado": "Pregrado", "postgrado": "Postgrado"}
+SPECIALTIES = {"extension": "Extensión", "pregrado": "Pregrado", "postgrado": "Postgrado"}
 ROLES = {
     "requirente": "Unidad requirente", "secretaria_dea": "Secretaría DEA", "direccion_dea": "Dirección DEA",
     "academica": "Dirección Académica", "decanato": "Decanato", "personas": "Gestión de Personas",

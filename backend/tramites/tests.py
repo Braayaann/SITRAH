@@ -38,7 +38,7 @@ class WorkflowTest(TestCase):
     def setUpTestData(cls):
         cls.unit=Unit.objects.create(name="Unidad A")
         other=Unit.objects.create(name="Unidad B")
-        for role in ("requirente","secretaria_dea","direccion_dea","academica","decanato","personas","contabilidad","pregrado","postgrado"):
+        for role in ("requirente","secretaria_dea","direccion_dea","academica","decanato","personas","contabilidad","extension","pregrado","postgrado"):
             u=get_user_model().objects.create_user(username=role)
             Profile.objects.create(user=u,role=role,unit=cls.unit if role=="requirente" else None)
         u=get_user_model().objects.create_user(username="otra_unidad")
@@ -306,37 +306,39 @@ class WorkflowTest(TestCase):
         self.assertEqual(c.post("/api/logout/",{},content_type="application/json",HTTP_X_CSRFTOKEN=login.json()["csrf"]).status_code,200)
         self.assertEqual(c.get("/api/cases/").status_code,401)
 
-    def test_only_pregrado_and_postgrado_can_receive_optional_consultations(self):
+    def test_extension_pregrado_and_postgrado_receive_optional_consultations(self):
         from .flow import ROLES, SPECIALTIES
-        self.assertEqual(set(SPECIALTIES),{"pregrado","postgrado"})
+        self.assertEqual(set(SPECIALTIES),{"extension","pregrado","postgrado"})
         self.assertNotIn("admin",ROLES)
-        self.assertNotIn("extension",ROLES)
+        self.assertIn("extension",ROLES)
         r=self.create()
         self.url=f"/api/cases/{r.json()['id']}/"
         for role in ("secretaria_dea","direccion_dea"):
             self.login_as(role)
             self.do("advance")
         self.login_as("academica")
-        self.do("consult",400,specialty="extension",note="Consulta ya no disponible.")
+        self.do("consult",specialty="extension",note="Revisar pertinencia de extensión.")
+        self.do("consult",400,specialty="desconocida",note="Dirección inexistente.")
         self.do("consult",specialty="pregrado",note="Revisar pertinencia de pregrado.")
         self.login_as("postgrado")
         self.assertEqual(self.c.get(self.url).status_code,404)
         self.login_as("academica")
         self.do("consult",specialty="postgrado",note="Revisar pertinencia de postgrado.")
         self.do("advance",409)
-        for role in ("pregrado","postgrado"):
+        for role in ("extension","pregrado","postgrado"):
             self.login_as(role)
             detail=self.detail()
             self.assertEqual([q["specialty"] for q in detail["consultations"]],[role])
             self.assertIsNone(detail["bank"])
             self.assertNotIn("identifier",detail["data"])
             self.do("reply",consultation=detail["consultations"][0]["id"],decision="approved")
+            self.assertEqual(self.detail()["stage"],"academica")
         self.login_as("academica")
         self.do("advance")
         self.assertEqual(self.detail()["stage"],"decanato")
 
     def test_retired_roles_cannot_sign_in_or_keep_session_access(self):
-        for role in ("extension","admin"):
+        for role in ("admin",):
             user=get_user_model().objects.create_user(username=role,password="retired-test-only")
             Profile.objects.create(user=user,role=role)
             self.c.logout()
@@ -345,6 +347,39 @@ class WorkflowTest(TestCase):
             self.c.force_login(user)
             self.assertIsNone(self.c.get("/api/session/").json()["user"])
             self.assertEqual(self.c.get("/api/cases/").status_code,401)
+
+    def test_existing_extension_account_can_login_and_see_only_assigned_cases(self):
+        user=get_user_model().objects.get(username="extension")
+        user.set_password("extension-test-only")
+        user.save()
+        self.c.logout()
+        response=self.c.post("/api/login/",{"username":"extension","password":"extension-test-only"},content_type="application/json")
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()["user"]["role"],"extension")
+        self.assertEqual(self.c.get("/api/cases/").json()["cases"],[])
+
+    def test_cancelled_extension_consultation_stays_cancelled_and_can_be_reissued(self):
+        r=self.create()
+        self.url=f"/api/cases/{r.json()['id']}/"
+        case=Case.objects.get(pk=r.json()["id"])
+        case.stage="academica"
+        case.save()
+        self.login_as("academica")
+        actor=get_user_model().objects.get(username="academica")
+        old=Consultation.objects.create(case=case,specialty="extension",question="Consulta histórica",requested_by=actor,decision="cancelled",answer="Retirada en actualización anterior.")
+        self.do("consult",specialty="extension",note="Nueva consulta de extensión.")
+        self.do("advance",409)
+        old.refresh_from_db()
+        self.assertEqual(old.decision,"cancelled")
+        self.assertEqual(old.answer,"Retirada en actualización anterior.")
+        self.login_as("extension")
+        question=next(q for q in self.detail()["consultations"] if q["decision"]=="pending")
+        self.do("reply",consultation=question["id"],decision="observed",note="Revisar actividad.")
+        self.do("advance",403)
+        self.login_as("academica")
+        self.do("advance",400)
+        self.do("advance",note="Observación revisada y resuelta con la unidad.")
+        self.assertEqual(self.detail()["stage"],"decanato")
 
     def test_migration_cancels_only_pending_extension_consultations(self):
         from importlib import import_module

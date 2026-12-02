@@ -45,15 +45,15 @@ Las cuentas aparecen en la pantalla de acceso con `SITRAH_DEMO=1` (valor local p
 
 1. Ingresa como `requirente`. Completa el formulario por pasos y adjunta PDF ficticios. Usa por ejemplo el RUT de prueba `12.345.678-5`. Para probar una solicitud sin monto, selecciona «Docencia por jerarquía».
 2. Ingresa como `secretaria_dea` y abre la solicitud de tu bandeja. Puedes devolver con un motivo o visar. Después, ingresa como `direccion_dea` y visa la disponibilidad presupuestaria.
-3. Ingresa como `academica`. En «Acción» puedes solicitar aprobación a Pregrado (`pregrado`) o Postgrado (`postgrado`). Cambia a la cuenta correspondiente para responder y luego vuelve a `academica`. Puedes usar el expediente académico de demostración para probar esta rama sin completar el formulario.
+3. Ingresa como `academica`. En «Acción» puedes solicitar aprobación a Extensión (`extension`), Pregrado (`pregrado`) o Postgrado (`postgrado`). Cambia a la cuenta correspondiente para responder y luego vuelve a `academica`. Puedes usar el expediente académico de demostración para probar esta rama sin completar el formulario.
 4. Tras la visación de Académica y `decanato`, `personas` adjunta el convenio y ambas declaraciones, y registra el número de convenio. `requirente` devuelve los tres PDF firmados; `personas` registra la firma de autoridad y el decreto al terminar Contraloría.
 5. La unidad adjunta boleta e informe por cada cuota. `contabilidad` revisa o devuelve los respaldos a la unidad; luego adjunta cada comprobante y registra la fecha de pago. El expediente cierra al registrar todas las cuotas.
 
-**Consultas opcionales:** Dirección Académica puede visar directamente o consultar a Pregrado o Postgrado, según el caso. Puede abrir consultas simultáneas a distintas direcciones, con una pendiente como máximo por dirección. Cada dirección responde en SITRAH y ve sus propias consultas y un resumen con acceso limitado a documentos. La respuesta queda registrada como antecedente. Mientras haya consultas pendientes, el expediente permanece en Dirección Académica. Una vez respondidas, **solo el visto bueno de Dirección Académica envía el expediente a Decanato**, donde se requiere la visación propia de Decanato. Si una respuesta trae observaciones, Académica puede devolver la solicitud o dejar constancia de cómo las resolvió antes de visar. Esta es la regla acordada para el piloto.
+**Consultas opcionales:** Dirección Académica puede visar directamente o consultar a Extensión, Pregrado o Postgrado, según el caso. Puede abrir consultas simultáneas a distintas direcciones, con una pendiente como máximo por dirección. Cada dirección responde en SITRAH y ve sus propias consultas y un resumen con acceso limitado a documentos. La respuesta queda registrada como antecedente. Mientras haya consultas pendientes, el expediente permanece en Dirección Académica. Una vez respondidas, **solo el visto bueno de Dirección Académica envía el expediente a Decanato**, donde se requiere la visación propia de Decanato. Si una respuesta trae observaciones, Académica puede devolver la solicitud o dejar constancia de cómo las resolvió antes de visar. Esta es la regla acordada para el piloto.
 
 ## Alcance y decisiones por validar
 
-Las consultas opcionales se asignan únicamente a Pregrado y Postgrado. Ambos perfiles usan la misma vista y solo pueden responder sus propias consultas. Se retiraron los roles Extensión y Administración de seguimiento; sus cuentas previas ya no permiten acceder a SITRAH. La migración cancela las consultas pendientes a Extensión con una anotación de actualización del sistema y conserva las respuestas anteriores y el historial.
+Las consultas opcionales se asignan a Extensión, Pregrado y Postgrado. Los tres perfiles comparten la vista de consultas y solo responden las que se les asignaron. El rol Administración de seguimiento continúa retirado. Se conserva sin cambios la migración histórica 0004: las consultas a Extensión canceladas por aquella actualización siguen canceladas y Académica puede emitir una nueva si corresponde. No se reabren consultas ni se alteran respuestas automáticamente.
 
 - Se usa la misma ruta para docencia y otras actividades; no se han confirmado rutas alternativas. Las consultas opcionales no dependen automáticamente del tipo de convenio.
 - Orden: solicitud → Secretaría DEA → presupuesto (Dirección DEA) → Académica → Decanato → elaboración → firma del prestador → firma de autoridad → Contraloría → boleta e informe → Contabilidad → pago y cierre. Cada unidad registra su visto bueno para habilitar el avance. Contraloría se registra internamente desde Gestión de Personas.
@@ -82,3 +82,9 @@ El backend usa dos procesos con cuatro hilos cada uno, conexiones PostgreSQL reu
 
 SITRAH se encuentra alojado en AWS EC2 y cuenta con
 despliegue automático desde la rama main de GitHub.
+
+## Reincorporación de Extensión · 2 de diciembre de 2026
+
+Extensión vuelve a estar disponible en el selector de consultas de Académica, en la vista del flujo y como rol operativo. Las cuentas activas que ya tenían el perfil `extension` pueden volver a ingresar con su contraseña existente. No se restablecen contraseñas ni se reactivan usuarios deshabilitados. En un entorno de demostración, el comando `demo` crea la cuenta de ejemplo faltante usando el catálogo actualizado; en el piloto sin demo debe asignarse o crearse una cuenta personal mediante `access` o `create_account`.
+
+El despliegue debe reconstruir backend y frontend. No se requiere una nueva migración. Académica solicita una consulta nueva si la anterior quedó cancelada; Extensión responde y Académica da el visto bueno final antes de Decanato. Las consultas pendientes de cualquiera de las tres direcciones impiden el avance.
