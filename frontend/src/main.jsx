@@ -44,7 +44,7 @@ function App(){
    if(mutationPending.current)return false;
    mutationPending.current=true;setBusy(true);setError('');setNotice('');
    try{const out=await api(path,'POST',data);await open(out.id);await refresh();setNotice(msg);return true}
-   catch(err){fail(err);return false}finally{setBusy(false)}
+   catch(err){fail(err);return false}finally{mutationPending.current=false;setBusy(false)}
  }
  async function exit(){setError('');try{setCtx(await api('logout/','POST',{}));setRows([]);go('bandeja')}catch(err){fail(err)}}
  if(!ctx)return <div className="loading"><h1>SITRAH</h1>{error?<ErrorBox message={error}/>:<p>Cargando el sistema…</p>}</div>;
