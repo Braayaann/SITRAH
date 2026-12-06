@@ -6,11 +6,11 @@ const dateOnly = value => dates.format(new Date(value+'T00:00:00Z'));
 const number = value => value==null?'—':numeric.format(value);
 const routes = {internal:'Aprobación interna',comptroller:'Contraloría',legacy:'Vía sin registrar'};
 
-function Backlog({rows,label,stamp}) {
+function Backlog({rows,label,stamp,historical}) {
   const largest = Math.max(1,...rows.map(row=>row.count));
   return <section className="panel pad">
     <h2>Pendientes por etapa</h2>
-    <p className="muted">Estado actual, con la antigüedad del expediente que lleva más tiempo en cada etapa.</p>
+    <p className="muted">{historical?'Pendientes al 31 de diciembre, según el historial de cada expediente.':'Estado actual, con la antigüedad del expediente que lleva más tiempo en cada etapa.'}</p>
     <div className="table-wrap"><table>
       <thead><tr><th scope="col">Etapa</th><th scope="col">Pendientes</th><th scope="col">Mayor antigüedad</th></tr></thead>
       <tbody>{rows.map(row=><tr key={row.stage}>
@@ -73,19 +73,25 @@ function Returns({data,label}) {
 }
 
 export default function StatisticsDashboard({api,stages,stamp}) {
-  const [days,setDays]=useState('30'),[refresh,setRefresh]=useState(0);
-  const [result,setResult]=useState({data:null,error:''});
+  const [year,setYear]=useState(''),[refresh,setRefresh]=useState(0);
+  const [result,setResult]=useState({data:null,error:'',loading:true});
   useEffect(()=>{
     let current=true;
-    api('manage/statistics/?days='+days).then(data=>{
-      if(current)setResult({data,error:''});
+    api('manage/statistics/'+(year?'?year='+year:'')).then(data=>{
+      if(current)setResult({data,error:'',loading:false});
     }).catch(error=>{
-      if(current)setResult({data:null,error:error.message});
+      if(current)setResult(previous=>({...previous,error:error.message,loading:false}));
     });
     return ()=>{current=false};
-  },[api,days,refresh]);
+  },[api,year,refresh]);
 
-  const {data,error}=result;
+  const {error,loading}=result;
+  const data=loading||error?null:result.data;
+  const historical=data&&data.year<data.current_year;
+
+  function beginLoad(){
+    setResult(previous=>({...previous,error:'',loading:true}));
+  }
   const label=key=>stages.find(stage=>stage[0]===key)?.[1]||key;
 
   return <div className="statistics-dashboard">
@@ -93,25 +99,28 @@ export default function StatisticsDashboard({api,stages,stamp}) {
       {data&&<p>{dateOnly(data.from_date)} al {dateOnly(data.to_date)} · Actualizado {stamp(data.as_of)}</p>}
     </div></div>
     <div className="statistics-controls">
-      <label className="field">Período de tiempos y devoluciones
-        <select value={days} onChange={event=>{setResult({data:null,error:''});setDays(event.target.value)}}>
-          <option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option>
-          <option value="365">Últimos 365 días</option>
+      <label className="field">Año
+        <select value={year||result.data?.current_year||''} disabled={!result.data}
+          onChange={event=>{beginLoad();setYear(event.target.value)}}>
+          {!result.data&&<option value="">Año actual</option>}
+          {result.data?.years.map(option=><option key={option} value={option}>
+            {option}{option===result.data.current_year?' (actual)':''}
+          </option>)}
         </select>
       </label>
-      <button onClick={()=>{setResult({data:null,error:''});setRefresh(value=>value+1)}}>Actualizar</button>
+      <button onClick={()=>{beginLoad();setRefresh(value=>value+1)}}>Actualizar</button>
     </div>
     {error&&<p className="error" role="alert">{error}</p>}
     {!data&&!error&&<p role="status">Cargando estadísticas…</p>}
     {data&&<>
       <div className="stats statistics-summary">
-        <div className="stat"><span>Pendientes ahora</span><b>{number(data.backlog.reduce((total,row)=>total+row.count,0))}</b></div>
+        <div className="stat"><span>{historical?'Pendientes al cierre del año':'Pendientes ahora'}</span><b>{number(data.backlog.reduce((total,row)=>total+row.count,0))}</b></div>
         <div className="stat"><span>Mediana de ingreso a cierre</span><b>{number(data.durations.closed.median_days)}</b>
           <small>Días · {number(data.durations.closed.count)} convenios cerrados</small></div>
         <div className="stat"><span>Devoluciones del período</span><b>{number(data.returns.count)}</b>
           <small>{number(data.returns.cases)} expedientes</small></div>
       </div>
-      <Backlog rows={data.backlog} label={label} stamp={stamp}/>
+      <Backlog rows={data.backlog} label={label} stamp={stamp} historical={historical}/>
       <Durations data={data.durations} label={label}/>
       <Returns data={data.returns} label={label}/>
     </>}

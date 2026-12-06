@@ -5,7 +5,7 @@ import React,{act,useEffect,useState} from 'react';
 import {JSDOM} from 'jsdom';
 import {transformWithEsbuild} from 'vite';
 
-test('statistics shows all three measures and reloads for the selected period', async t => {
+test('statistics shows all three measures and reloads for the selected year', async t => {
   const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/'});
   const values={window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true};
   const previous=Object.fromEntries(Object.keys(values).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
@@ -30,7 +30,9 @@ test('statistics shows all three measures and reloads for the selected period', 
   const api=async path=>{
     answers.push(path);
     return {
-      from_date:'2026-11-07',to_date:'2026-12-06',as_of:'2026-12-06T15:00:00Z',
+      year:path.endsWith('2025')?2025:2026,current_year:2026,years:[2026,2025],
+      from_date:path.endsWith('2025')?'2025-01-01':'2026-01-01',
+      to_date:path.endsWith('2025')?'2025-12-31':'2026-12-06',as_of:'2026-12-06T15:00:00Z',
       backlog:[{stage:'documental',count:2,oldest_days:3,oldest_since:'2026-12-03T15:00:00Z'}],
       durations:{stages:[{stage:'documental',...stats}],closed:stats,
         routes:[{route:'internal',approval:stats,closed:stats}]},
@@ -46,8 +48,10 @@ test('statistics shows all three measures and reloads for the selected period', 
   }
   const select=document.querySelector('select');
   await act(async()=>{
-    select.value='90';
+    assert.equal(select.value,'2026');
+    select.value='2025';
     select.dispatchEvent(new window.Event('change',{bubbles:true}));
   });
-  assert.deepEqual(answers,['manage/statistics/?days=30','manage/statistics/?days=90']);
+  assert.match(document.body.textContent,/Pendientes al cierre del año/);
+  assert.deepEqual(answers,['manage/statistics/','manage/statistics/?year=2025']);
 });

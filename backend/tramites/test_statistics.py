@@ -38,7 +38,7 @@ class StatisticsTests(TestCase):
         self.client.force_login(self.academic)
         self.assertEqual(self.client.get(self.url).status_code,403)
         self.client.force_login(self.manager)
-        self.assertEqual(self.client.get(self.url,{"days":"0"}).status_code,400)
+        self.assertEqual(self.client.get(self.url,{"year":"0"}).status_code,400)
         empty = self.client.get(self.url).json()
         self.assertEqual(empty["returns"]["count"],0)
         self.assertIsNone(empty["durations"]["closed"]["median_days"])
@@ -72,7 +72,7 @@ class StatisticsTests(TestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code,200,response.content)
         result = response.json()
-        self.assertEqual(result["from_date"],"2026-11-07")
+        self.assertEqual(result["from_date"],"2026-01-01")
         self.assertEqual(result["to_date"],"2026-12-06")
 
         active = {row["stage"]:row for row in result["backlog"]}
@@ -94,11 +94,11 @@ class StatisticsTests(TestCase):
         self.assertEqual(split["internal"]["closed"]["median_days"],15)
 
         returns = result["returns"]
-        self.assertEqual(returns["count"],3)
-        self.assertEqual(returns["cases"],2)
-        self.assertEqual(returns["stages"],[{"stage":"documental","count":3}])
+        self.assertEqual(returns["count"],4)
+        self.assertEqual(returns["cases"],3)
+        self.assertEqual(returns["stages"],[{"stage":"documental","count":4}])
         self.assertEqual(returns["reasons"][0],{"stage":"documental","reason":"Actualizar glosa","count":2})
-        self.assertEqual(self.client.get(self.url,{"days":"365"}).json()["returns"]["count"],4)
+        self.assertEqual(result["years"],[2026])
 
     @patch("django.utils.timezone.now",return_value=day(12,6))
     def test_legacy_history_and_accounting_returns_are_counted_without_guessing(self,_):
@@ -134,3 +134,41 @@ class StatisticsTests(TestCase):
         self.assertEqual(routes["comptroller"]["closed"]["median_days"],15)
         self.assertEqual(routes["legacy"]["approval"]["median_days"],2)
         self.assertEqual(routes["legacy"]["closed"]["median_days"],10)
+
+    @patch("django.utils.timezone.now",return_value=day(12,6))
+    def test_prior_year_restores_stage_and_cancellation_as_of_local_year_end(self,_):
+        december = datetime(2025,12,28,15,tzinfo=tz.utc)
+        december_end = datetime(2026,1,1,2,59,tzinfo=tz.utc)
+        january_start = datetime(2026,1,1,3,tzinfo=tz.utc)
+        closed = self.make_case(december,"closed",day(1,2),closed_at=day(1,2))
+        self.transition(closed,"intake","documental",december,"Solicitud ingresada")
+        self.transition(closed,"documental","presupuesto",january_start)
+        self.transition(closed,"presupuesto","closed",day(1,2))
+        recovered = self.make_case(december,"documental",december)
+        self.transition(recovered,"intake","documental",december,"Solicitud ingresada")
+        self.transition(recovered,"documental","documental",december_end,"Expediente cancelado")
+        self.transition(recovered,"documental","documental",day(1,3),"Expediente recuperado")
+        fallback = self.make_case(december,"academica",december,cancelled_at=day(1,3))
+        self.transition(fallback,"academica","academica",day(1,3),"Expediente cancelado")
+        self.make_case(january_start,"documental",january_start)
+        returned = self.make_case(december,"intake",december_end)
+        self.transition(returned,"intake","documental",december,"Solicitud ingresada")
+        self.transition(returned,"documental","intake",december_end,"Solicitud devuelta a la unidad","Corregir glosa")
+
+        self.client.force_login(self.manager)
+        past = self.client.get(self.url,{"year":"2025"}).json()
+        self.assertEqual(past["year"],2025)
+        self.assertEqual(past["years"],[2026,2025])
+        self.assertEqual((past["from_date"],past["to_date"]),("2025-01-01","2025-12-31"))
+        backlog = {row["stage"]:row["count"] for row in past["backlog"]}
+        self.assertEqual(backlog["documental"],1)
+        self.assertEqual(backlog["academica"],1)
+        self.assertEqual(backlog["intake"],1)
+        self.assertEqual(past["durations"]["closed"]["count"],0)
+        self.assertEqual(past["returns"]["count"],1)
+
+        present = self.client.get(self.url).json()
+        self.assertEqual(present["year"],2026)
+        self.assertEqual(present["durations"]["closed"]["count"],1)
+        self.assertEqual(present["returns"]["count"],0)
+        self.assertEqual(self.client.get(self.url,{"year":"2027"}).status_code,400)

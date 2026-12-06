@@ -19,3 +19,16 @@
 .statistic-stage-list li { display:grid; grid-template-columns:minmax(120px,1fr) minmax(48px,140px) 48px; align-items:center; gap:10px }
 .statistic-reason { white-space:normal; overflow-wrap:anywhere; min-width:160px }
 @media(max-width:600px) { .statistics-summary { grid-template-columns:1fr } }
+
+.account-dialog {
+  width:min(500px,calc(100% - 32px));
+  max-height:calc(100dvh - 32px);
+  padding:24px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  color:inherit;
+  background:var(--white);
+}
+.account-dialog::backdrop { background:rgb(20 46 70 / .55) }
+.account-dialog h2 { margin:0 0 10px }
+.account-dialog .action-form { border-top:0; margin:0; padding-top:0 }

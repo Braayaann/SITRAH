@@ -30,7 +30,7 @@ Verifica los documentos de la cuota en trámite y el decreto del expediente. Si 
 
 ## Gestión de usuarios en Dirección Académica
 
-La cuenta nominativa a la que TI haya otorgado el permiso verá **Gestión de usuarios** en el menú. Desde ahí puede crear cuentas operativas, asignar perfiles y unidades del catálogo, activar o desactivar accesos y restablecer contraseñas. Las operaciones quedan en **Últimas acciones de gestión**. Las cuentas privilegiadas se administran a través de TI.
+La cuenta nominativa a la que TI haya otorgado el permiso verá **Gestión de usuarios** en el menú. Usa **Crear cuenta** para abrir el formulario en una ventana emergente. Puedes combinar la búsqueda por nombre con el filtro **Filtrar por unidad**, incluida la opción **Sin unidad asignada**. Desde esta sección puedes crear cuentas operativas, asignar perfiles y unidades del catálogo, activar o desactivar accesos y restablecer contraseñas. Las operaciones quedan en **Últimas acciones de gestión**. Las cuentas privilegiadas se administran a través de TI.
 
 Al crear una cuenta o restablecer su acceso, entrega la contraseña temporal por el canal institucional. El titular debe cambiarla al entrar. Desactivar la cuenta cierra sus sesiones y conserva sus solicitudes y acciones.
 
@@ -38,11 +38,11 @@ Al crear una cuenta o restablecer su acceso, entrega la contraseña temporal por
 
 La cuenta que gestiona usuarios también puede abrir **Estadísticas**.
 
-- **Pendientes por etapa** muestra los expedientes vigentes y el tiempo desde el ingreso del más antiguo de cada etapa. La fecha del filtro afecta los tiempos y las devoluciones. Los pendientes se calculan al momento de la consulta.
+- **Pendientes por etapa** muestra los expedientes vigentes y el tiempo desde el ingreso del más antiguo de cada etapa. Los pendientes reflejan la fecha de consulta para el año actual y el estado al 31 de diciembre para años anteriores, según el historial disponible.
 - **Tiempos de tramitación** usa los ingresos y salidas registrados en el historial. Si un expediente vuelve a una etapa, cada paso terminado cuenta por separado. La mediana y el P90 se expresan en días transcurridos de 24 horas. El tiempo global va del ingreso al cierre. Se muestran por separado la aprobación interna y Contraloría, y los casos anteriores cuya vía quedó sin registrar.
 - **Devoluciones por etapa y motivo** registra cuántas devoluciones hubo y a cuántos expedientes afectaron. Varias devoluciones de un expediente cuentan como varios eventos. Los motivos se agrupan por etapa y texto, equiparando espacios y mayúsculas. Una observación de Contraloría se cuenta cuando se registra la devolución al requirente.
 
-Puedes cambiar entre los últimos 30, 90 y 365 días y volver a consultar con **Actualizar**.
+El tablero abre en el año actual, desde el 1 de enero hasta hoy. Usa **Año** para consultar un año anterior y **Actualizar** para volver a cargar los datos.
 
 ## Formularios y soporte
 

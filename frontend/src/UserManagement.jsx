@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 
 const stateOf = ({role,unit,active}) => ({role,unit,active});
 
@@ -19,6 +19,35 @@ function RoleFields({roles,units,account}) {
       </select>
     </label>}
   </>;
+}
+
+function AccountCreationDialog({roles,units,busy,error,onSubmit,onDismiss}) {
+  const dialog=useRef(null);
+
+  useLayoutEffect(()=>{
+    const element=dialog.current;
+    element.showModal();
+    return ()=>element.close();
+  },[]);
+
+  return <dialog className="account-dialog" ref={dialog} aria-labelledby="account-dialog-title"
+    onCancel={event=>{event.preventDefault();onDismiss()}}>
+    <h2 id="account-dialog-title">Crear cuenta</h2>
+    <form className="action-form" onSubmit={onSubmit}>
+      <label className="field">Nombre completo<input name="name" maxLength={150} required autoFocus/></label>
+      <label className="field">Usuario<input name="username" autoComplete="off" maxLength={150} required/></label>
+      <label className="field">Correo institucional<input name="email" type="email" maxLength={254} required/></label>
+      <RoleFields roles={roles} units={units}/>
+      <label className="field">Contraseña temporal
+        <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/>
+      </label>
+      {error&&<p className="error" role="alert">{error}</p>}
+      <div className="form-actions">
+        <button type="button" disabled={busy} onClick={onDismiss}>Cancelar</button>
+        <button className="primary" disabled={busy}>{busy?'Creando…':'Crear cuenta'}</button>
+      </div>
+    </form>
+  </dialog>;
 }
 
 export function TemporaryPassword({api,onChanged,onExit}) {
@@ -56,7 +85,8 @@ export function TemporaryPassword({api,onChanged,onExit}) {
 
 export default function UserManagement({api,roles,stamp}) {
   const [data,setData]=useState(null),[selection,setSelection]=useState(null);
-  const [filter,setFilter]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [filter,setFilter]=useState(''),[unitFilter,setUnitFilter]=useState('');
+  const [error,setError]=useState(''),[notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false), saving=useRef(false);
 
   useEffect(()=>{
@@ -104,8 +134,18 @@ export default function UserManagement({api,roles,stamp}) {
   }
 
   const selected=data?.accounts.find(account=>account.id===selection);
+  const creating=selection==='new';
+  const query=filter.trim().toLowerCase();
   const accounts=data?.accounts.filter(account=>
-    [account.name,account.username,account.email,roles[account.role]].join(' ').toLowerCase().includes(filter.trim().toLowerCase()))||[];
+    (!unitFilter||String(account.unit??'none')===unitFilter)&&
+    [account.name,account.username,account.email,roles[account.role]].join(' ').toLowerCase().includes(query))||[];
+
+  function dismissCreation(){
+    if(saving.current)return;
+    setSelection(null);
+    setError('');
+  }
+
   const describe=state=>[
     roles[state.role],data.units.find(unit=>unit.id===state.unit)?.name,
     state.active?'Activa':'Desactivada',
@@ -113,47 +153,47 @@ export default function UserManagement({api,roles,stamp}) {
 
   return <>
     <div className="heading"><h1>Gestión de usuarios</h1>
-      {data&&<button className="primary" disabled={busy} onClick={()=>setSelection('new')}>Crear cuenta</button>}
+      {data&&<button className="primary" aria-haspopup="dialog" disabled={busy} onClick={()=>{setError('');setSelection('new')}}>Crear cuenta</button>}
     </div>
-    {error&&<p className="error" role="alert">{error}</p>}
+    {!creating&&error&&<p className="error" role="alert">{error}</p>}
     {notice&&<p className="notice" role="status">{notice}</p>}
     {!data&&<button onClick={refresh}>Actualizar cuentas</button>}
     {data&&<>
-      {(selected||selection==='new')&&<section className="panel pad" key={selected?
-        JSON.stringify([selected.id,stateOf(selected)]):'new'}>
-        <h2>{selected?'Editar acceso de '+selected.name:'Nueva cuenta'}</h2>
-        <form className="action-form" onSubmit={event=>save(event,selected?'update':'create')}>
-          {!selected&&<>
-            <label className="field">Nombre completo<input name="name" maxLength={150} required/></label>
-            <label className="field">Usuario<input name="username" autoComplete="off" maxLength={150} required/></label>
-            <label className="field">Correo institucional<input name="email" type="email" maxLength={254} required/></label>
-          </>}
+      {creating&&<AccountCreationDialog roles={roles} units={data.units} busy={busy} error={error}
+        onSubmit={event=>save(event,'create')} onDismiss={dismissCreation}/>}
+      {selected&&<section className="panel pad" key={JSON.stringify([selected.id,stateOf(selected)])}>
+        <h2>Editar acceso de {selected.name}</h2>
+        <form className="action-form" onSubmit={event=>save(event,'update')}>
           <RoleFields account={selected} roles={roles} units={data.units}/>
-          {selected?<label className="field">Acceso
+          <label className="field">Acceso
             <select name="active" defaultValue={String(selected.active)}>
               <option value="true">Activo</option><option value="false">Desactivado</option>
             </select>
-          </label>:<label className="field">Contraseña temporal
-            <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/>
-          </label>}
+          </label>
           <div className="form-actions">
             <button type="button" disabled={busy} onClick={()=>setSelection(null)}>Volver</button>
-            <button className="primary" disabled={busy}>{selected?'Guardar acceso':'Crear cuenta'}</button>
+            <button className="primary" disabled={busy}>Guardar acceso</button>
           </div>
         </form>
-        {selected&&<details><summary>Restablecer contraseña</summary>
+        <details><summary>Restablecer contraseña</summary>
           <form className="action-form" onSubmit={event=>save(event,'reset_password')}>
             <label className="field">Nueva contraseña temporal
               <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/>
             </label>
             <button disabled={busy}>Restablecer contraseña</button>
           </form>
-        </details>}
+        </details>
       </section>}
       <section className="panel">
         <div className="panel-head"><h2>Cuentas operativas</h2><button disabled={busy} onClick={refresh}>Actualizar</button></div>
         <div className="filters"><input aria-label="Buscar cuentas" placeholder="Buscar por nombre, usuario, correo o perfil"
-          value={filter} onChange={e=>setFilter(e.target.value)}/></div>
+          value={filter} onChange={e=>setFilter(e.target.value)}/>
+          <select aria-label="Filtrar por unidad" value={unitFilter} onChange={e=>setUnitFilter(e.target.value)}>
+            <option value="">Todas las unidades</option>
+            <option value="none">Sin unidad asignada</option>
+            {data.units.map(unit=><option key={unit.id} value={unit.id}>{unit.name}{unit.active?'':' (inactiva)'}</option>)}
+          </select>
+        </div>
         <div className="table-wrap"><table>
           <thead><tr><th>Cuenta</th><th>Perfil y unidad</th><th>Acceso</th><th>Acción</th></tr></thead>
           <tbody>{accounts.map(account=><tr key={account.id}>
