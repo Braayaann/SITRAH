@@ -41,3 +41,8 @@
 .statistics-time-row strong { text-align:right; font-variant-numeric:tabular-nums }
 .statistics-time-row .statistic-bar { min-width:0; max-width:none; height:10px }
 .statistics-time-axis { display:flex; justify-content:space-between; color:var(--muted); font-variant-numeric:tabular-nums }
+
+.elaboration-file { display:grid; gap:4px; padding:10px; border:1px solid var(--border); border-radius:8px }
+.elaboration-file.ready { background:#ecf8f1; border-color:#acd9bd }
+.elaboration-file.ready small { color:#235d3a }
+.elaboration-file small { overflow-wrap:anywhere }

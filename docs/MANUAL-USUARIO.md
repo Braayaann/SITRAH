@@ -19,7 +19,7 @@ Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o de
 
 ## Gestión de Personas
 
-- En **Elaboración**, adjunta convenio, declaración jurada simple y declaración de consanguinidad en sus espacios. Completa la etapa con los tres PDF y el número de convenio. Descarga los antecedentes del expediente cuando los necesites.
+- En **Elaboración**, adjunta convenio, declaración jurada simple y declaración de consanguinidad en sus espacios. Los recuadros verdes identifican los PDF seleccionados o ya guardados. Ingresa el número de convenio y pulsa **Completar elaboración** para guardar todo y avanzar de etapa. Descarga los antecedentes del expediente cuando los necesites.
 - Después de la firma del prestador, gestiona la firma de autoridad por el canal institucional y registra el PDF firmado. En etapa 9, registra el resultado en la vía que muestra SITRAH, con decreto y número.
 - Si Contraloría observa un convenio, deja el motivo. El expediente queda en espera. Si se resuelve internamente, registra la solución al aprobar. Si la unidad debe corregir los antecedentes, devuelve con motivo para que se repitan las revisiones y firmas.
 - Si corresponde cancelar un expediente activo sin pagos registrados, abre **Cancelar expediente**, escribe el motivo y confirma. El expediente sale de las bandejas activas y queda disponible con su estado **Cancelado**, adjuntos e historial. Para restituirlo, filtra por **Cancelados**, abre el expediente y usa **Recuperar expediente** con motivo.

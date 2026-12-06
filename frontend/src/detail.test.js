@@ -10,7 +10,7 @@ async function detailHarness(t) {
   const previous = {};
   for (const [key, value] of Object.entries({
     window: dom.window, document: dom.window.document,
-    HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true,
+    HTMLElement: dom.window.HTMLElement, FormData: dom.window.FormData, IS_REACT_ACT_ENVIRONMENT: true,
   })) {
     previous[key] = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, {configurable: true, writable: true, value});
@@ -33,9 +33,9 @@ async function detailHarness(t) {
   const Detail = new Function('React', 'useState', 'useEffect', 'useRef',
     code + '\nreturn Detail;')(React, useState, useEffect, useRef);
   const noop = () => {};
-  return (ctx, c, busy = false) => act(async () => {
+  return (ctx, c, busy = false, action = noop) => act(async () => {
     root.render(React.createElement(Detail, {
-      ctx, c, busy, back: noop, reload: noop, correct: noop, action: noop, upload: noop,
+      ctx, c, busy, back: noop, reload: noop, correct: noop, action, upload: noop,
     }));
   });
 }
@@ -94,7 +94,7 @@ test('budget updates keep one calculation form and remove it when the stage ends
   assert.equal(buttons('Guardar datos bancarios').length, 1);
 });
 
-test('elaboration shows all three PDF inputs and enables completion only when all are valid', async t => {
+test('elaboration shades prepared documents and submits all selected PDFs with one action', async t => {
   const render = await detailHarness(t);
   const ctx = {
     user: {role: 'personas'}, specialties: {}, roles: {personas: 'Gestión de Personas'},
@@ -108,12 +108,38 @@ test('elaboration shows all three PDF inputs and enables completion only when al
   };
   const complete = () => [...document.querySelectorAll('button')]
     .find(button => button.textContent === 'Completar elaboración');
-  await render(ctx, c);
-  assert.equal(document.querySelectorAll('input[type="file"]').length, 3);
-  assert.match(document.body.textContent, /2 de 3/);
-  assert.equal(complete().disabled, true);
-  await render(ctx, {...c, version: 2,
-    valid_stage_document_kinds: [...c.valid_stage_document_kinds, 'declaracion_consanguinidad']});
-  assert.match(document.body.textContent, /3 de 3/);
-  assert.equal(complete().disabled, false);
+  const sent=[];
+  await render(ctx,c,false,data=>sent.push(data));
+  assert.equal(document.querySelectorAll('input[type="file"]').length,3);
+  assert.match(document.body.textContent,/2 de 3/);
+  assert.equal(complete().disabled,true);
+  assert.equal([...document.querySelectorAll('button')].some(button=>button.textContent==='Subir PDF'),false);
+
+  const input=document.querySelector('input[name="declaracion_consanguinidad"]');
+  const file=new window.File(['%PDF-1.4'],'declaracion.pdf',{type:'application/pdf'});
+  const selectFile=async selected=>act(async()=>{
+    Object.defineProperty(input,'files',{value:[selected],configurable:true});
+    input.dispatchEvent(new window.Event('change',{bubbles:true}));
+  });
+  await selectFile(new window.File(['texto'],'declaracion.txt',{type:'text/plain'}));
+  assert.equal(complete().disabled,true);
+  assert.ok(input.closest('.elaboration-file').querySelector('[role="alert"]'));
+  await selectFile(file);
+  assert.match(document.body.textContent,/3 de 3/);
+  assert.match(input.closest('.elaboration-file.ready').textContent,/Listo para guardar/);
+  assert.equal(complete().disabled,false);
+  assert.deepEqual(sent,[]);
+
+  const agreement=complete().form.querySelector('input[maxlength="80"]');
+  await act(async()=>{
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(agreement,'C-001');
+    agreement.dispatchEvent(new window.Event('input',{bubbles:true}));
+    const note=complete().form.querySelector('textarea');
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(note,'Legajo listo');
+    note.dispatchEvent(new window.Event('input',{bubbles:true}));
+  });
+  await act(async()=>complete().click());
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].get('declaracion_consanguinidad').name,'declaracion.pdf');
+  assert.deepEqual(JSON.parse(sent[0].get('data')),{version:1,agreement:'C-001',note:'Legajo listo'});
 });

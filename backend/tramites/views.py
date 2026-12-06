@@ -1,4 +1,6 @@
 import json
+import logging
+from contextlib import ExitStack
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import SpooledTemporaryFile
@@ -16,6 +18,8 @@ from .flow import STAGES, SPECIALTIES, ROLES, REVIEW, STAGE_DOCS, INITIAL_DOCS
 from .release_workflow import TEMPLATES, approval_policy, approval_route, next_folio, payment_documents
 from .models import Case, Consultation, Document, Event, Installment, Profile, Unit
 from .validation import Invalid, string, read_date, validate_payload, intake_files, check_file, validate_bank, validate_finance, TEACHING, TEACHING_HOURS
+
+logger = logging.getLogger(__name__)
 
 INDEX = {s[0]: i for i,s in enumerate(STAGES)}
 STAGE_ROLES = {key: role for key, _, role in STAGES}
@@ -222,7 +226,9 @@ def detail(request,pk):
         "can_recover":p.role=="personas" and bool(c.cancelled_at),
         "approval_configured":bool(policy),"approval_route":route,
         "payment_return_note":last_transition.note if last_transition and last_transition.action=="Respaldos devueltos a la unidad" else None,
-        "valid_stage_document_kinds":list(relevant_documents(c).filter(installment__isnull=True).values_list("kind",flat=True).distinct()) if c.stage=="elaboracion" and can_act(c,p) else [],
+        "valid_stage_document_kinds":list(relevant_documents(c).filter(
+            installment__isnull=True,kind__in=STAGE_DOCS["elaboracion"],
+        ).values_list("kind",flat=True).distinct()) if c.stage=="elaboracion" and can_act(c,p) else [],
         "active_installment":part.pk if part else None,"required_payment_documents":required_payment,
         "legacy_payment":c.legacy_payment,
         "can_download_bundle":p.role=="personas" and (c.stage=="closed" or INDEX[c.stage]>=INDEX["elaboracion"]),
@@ -289,6 +295,59 @@ def correct(request,pk):
     dest,*c.review_queue=queue
     record(c,request.user,"Solicitud corregida",dest=dest)
     return JsonResponse({"id":c.pk})
+
+def advance_stage(c,user,event,note):
+    destination=c.review_queue.pop(0) if c.review_queue else STAGES[INDEX[c.stage]+1][0]
+    record(c,user,event,note,destination)
+
+
+def finish_elaboration(c,user,agreement,note):
+    c.agreement=agreement
+    if not c.analyst_id:
+        c.analyst=user
+    advance_stage(c,user,"Etapa completada",note)
+
+
+def remove_failed_upload(storage,path):
+    try:
+        storage.delete(path)
+    except OSError:
+        logger.exception("No se pudo limpiar un PDF de una elaboración fallida.")
+
+
+@api("POST")
+def elaborate(request,pk):
+    with ExitStack() as failed_uploads:
+        with transaction.atomic():
+            c=fetch(request,pk,lock=True)
+            data=body(request,multipart=True)
+            require_current(request,c,data)
+            if c.stage!="elaboracion":
+                raise Invalid("El expediente ya no está en elaboración.",409)
+            agreement=string(data,"agreement","número de convenio",80)
+            note=string(data,"note","observación",2000,False)
+            required=STAGE_DOCS["elaboracion"]
+            files=request.FILES
+            if set(files)-set(required) or any(len(files.getlist(kind))!=1 for kind in files):
+                raise Invalid("Adjunta un PDF por cada documento de elaboración.")
+            saved=set(relevant_documents(c).filter(
+                installment__isnull=True,kind__in=required,
+            ).values_list("kind",flat=True))
+            missing=set(required)-saved-set(files)
+            if missing:
+                raise Invalid("Faltan PDF: "+", ".join(required[kind] for kind in required if kind in missing)+".")
+            for file in files.values():
+                check_file(file)
+            for kind,file in files.items():
+                doc=Document(case=c,kind=kind,name=file.name,uploaded_by=request.user)
+                doc.file.save(file.name,file,save=False)
+                failed_uploads.callback(remove_failed_upload,doc.file.storage,doc.file.name)
+                doc.save()
+                record(c,request.user,"Documento adjuntado: "+required[kind])
+            finish_elaboration(c,request.user,agreement,note)
+        failed_uploads.pop_all()
+    return JsonResponse({"id":c.pk,"version":c.version})
+
 
 @api("POST")
 @transaction.atomic
@@ -429,9 +488,8 @@ def action(request,pk):
         elif not set(required)<=set(relevant_documents(c).filter(installment__isnull=True).values_list("kind",flat=True)):
             raise Invalid("Falta adjuntar el PDF requerido para esta etapa.")
         if c.stage=="elaboracion":
-            c.agreement=string(data,"agreement","número de convenio",80)
-            if not c.analyst_id:
-                c.analyst=request.user
+            finish_elaboration(c,request.user,string(data,"agreement","número de convenio",80),note)
+            return JsonResponse({"id":c.pk,"version":c.version})
         event="Etapa completada"
         if c.stage=="firma_autoridad":
             c.approval_route=approval_route(c.payload["amount"])
@@ -444,8 +502,7 @@ def action(request,pk):
             c.approval_observed=False
             c.approved_at=timezone.now()
             event="Convenio aprobado · "+APPROVAL_LABELS[c.approval_route]
-        dest=c.review_queue.pop(0) if c.review_queue else STAGES[INDEX[c.stage]+1][0]
-        record(c,request.user,event,note,dest)
+        advance_stage(c,request.user,event,note)
     else:
         raise Invalid("Acción desconocida.")
     return JsonResponse({"id":c.pk,"version":c.version})

@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import patch
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, connections, transaction
@@ -80,6 +81,55 @@ class WorkflowTest(TestCase):
             data["installment"]=installment
         r=self.c.post(self.url+"documents/",data)
         self.assertEqual(r.status_code,201,r.content)
+
+    def test_elaboration_saves_files_and_advances_atomically(self):
+        created=self.create().json()
+        self.url=f"/api/cases/{created['id']}/"
+        case=Case.objects.get(pk=created["id"])
+        case.stage="elaboracion"
+        case.save(update_fields=["stage"])
+        kinds=("convenio","declaracion_simple","declaracion_consanguinidad")
+        media=Path(settings.MEDIA_ROOT)
+
+        def submit(agreement="C-PRUEBA",version=None,**overrides):
+            data={"version":self.detail()["version"] if version is None else version,
+                  "agreement":agreement,"note":"Legajo listo"}
+            attachments={kind:pdf() for kind in kinds}
+            attachments.update(overrides)
+            return self.c.post(self.url+"elaboration/",{
+                "data":json.dumps(data),**{kind:file for kind,file in attachments.items() if file is not None},
+            })
+
+        self.assertEqual(submit().status_code,403)
+        self.login_as("personas")
+        self.attach("convenio")
+        files_before=set(media.rglob("*.pdf"))
+        version=self.detail()["version"]
+        self.assertEqual(submit(version=version-1).status_code,409)
+        self.assertEqual(submit(declaracion_simple=None).status_code,400)
+        forged=SimpleUploadedFile("declaracion.pdf",b"no es PDF",content_type="application/pdf")
+        self.assertEqual(submit(declaracion_consanguinidad=forged).status_code,400)
+        self.assertEqual(submit(declaracion_simple=[pdf(),pdf()]).status_code,400)
+
+        other=Case.objects.create(unit=self.unit,created_by=case.created_by,agreement="C-OCUPADO")
+        self.assertEqual(submit(agreement=other.agreement).status_code,409)
+        self.assertEqual(set(media.rglob("*.pdf")),files_before)
+        unchanged=self.detail()
+        self.assertEqual(unchanged["stage"],"elaboracion")
+        self.assertEqual(unchanged["version"],version)
+        self.assertEqual(unchanged["valid_stage_document_kinds"],["convenio"])
+        self.assertFalse(unchanged["agreement"])
+
+        response=submit(convenio=None)
+        self.assertEqual(response.status_code,200,response.content)
+        result=self.detail()
+        self.assertEqual(result["stage"],"firma_prestador")
+        self.assertEqual(result["agreement"],"C-PRUEBA")
+        self.assertEqual(result["analyst"],"personas")
+        self.assertEqual(result["events"][0]["note"],"Legajo listo")
+        self.assertEqual({d["kind"] for d in result["documents"] if d["kind"] in kinds},set(kinds))
+        self.assertEqual(len(set(media.rglob("*.pdf"))-files_before),2)
+        self.assertEqual(submit(version=version).status_code,403)
 
     @override_settings(SITRAH_APPROVAL_THRESHOLD_CLP="400000", SITRAH_APPROVAL_EQUAL_ROUTE="comptroller")
     def test_workflow_roles_consultations_documents_and_two_payments(self):

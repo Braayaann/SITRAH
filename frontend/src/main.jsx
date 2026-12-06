@@ -63,7 +63,7 @@ function App(){
  {page==='estadisticas'&&ctx.user.can_manage_users&&<StatisticsDashboard api={api} stages={ctx.stages} stamp={stamp}/>}
  {page==='formularios'&&<Templates templates={ctx.templates||[]}/>}
  {['nueva','corregir'].includes(page)&&<Wizard key={page} ctx={ctx} item={page==='corregir'?item:null} busy={busy} submit={(data)=>mutate(page==='corregir'?'cases/'+item.id+'/correct/':'cases/',data,page==='corregir'?'Corrección enviada a la revisión correspondiente.':'Solicitud registrada y enviada a Secretaría DEA.')} cancel={()=>item?open(item.id):go('solicitudes')}/>}
- {page==='detalle'&&item&&<Detail key={item.id} ctx={ctx} c={item} busy={busy} back={()=>go('solicitudes')} reload={()=>open(item.id)} correct={()=>{setPage('corregir');setError('');setNotice('')}} action={(data)=>mutate('cases/'+item.id+'/action/',{version:item.version,...data},'Acción registrada.')} upload={(fd)=>{fd.set('version',item.version);return mutate('cases/'+item.id+'/documents/',fd,'Documento guardado.')}}/>}
+ {page==='detalle'&&item&&<Detail key={item.id} ctx={ctx} c={item} busy={busy} back={()=>go('solicitudes')} reload={()=>open(item.id)} correct={()=>{setPage('corregir');setError('');setNotice('')}} action={(data)=>data instanceof FormData?mutate('cases/'+item.id+'/elaboration/',data,'Elaboración guardada. Los PDF están en Documentos.'):mutate('cases/'+item.id+'/action/',{version:item.version,...data},'Acción registrada.')} upload={(fd)=>{fd.set('version',item.version);return mutate('cases/'+item.id+'/documents/',fd,'Documento guardado.')}}/>}
  <footer>SITRAH <span>Facultad de Filosofía y Humanidades · Universidad de Chile</span></footer></main></div></div>
 }
 function Heading({title,sub,children}){return <div className="heading"><div><span className="eyebrow">CONVENIOS A HONORARIOS</span><h1>{title}</h1><p>{sub}</p></div><div>{children}</div></div>}
@@ -121,7 +121,7 @@ function Detail({ctx,c,busy,back,reload,correct,action,upload}){
  {c.payment_return_note&&<p className="tip">{c.payment_return_note}</p>}
  {c.active_installment&&<p>Cuota en trámite <strong>{c.installments.find(i=>i.id===c.active_installment)?.month}</strong></p>}
  {c.pending&&c.stage==='presupuesto'&&c.category===teaching&&<FinancePanel key={'finance:'+c.version} c={c} busy={busy} action={action}/>}
- {c.pending?<Actions key={'actions:'+c.version} ctx={ctx} c={c} busy={busy} correct={correct} action={action} upload={upload}/>:<p className="tip">Este expediente no requiere una acción de tu perfil.</p>}</section>{c.can_upload_bank&&<BankDocument key={'signed-bank:'+c.version} c={c} busy={busy} upload={upload}/>} {c.bank!==null&&<BankPanel key={'bank:'+c.version} c={c} busy={busy} action={action}/>}</div></div></>
+ {c.pending?<Actions key={c.stage==='elaboracion'?c.stage:'actions:'+c.version} ctx={ctx} c={c} busy={busy} correct={correct} action={action} upload={upload}/>:<p className="tip">Este expediente no requiere una acción de tu perfil.</p>}</section>{c.can_upload_bank&&<BankDocument key={'signed-bank:'+c.version} c={c} busy={busy} upload={upload}/>} {c.bank!==null&&<BankPanel key={'bank:'+c.version} c={c} busy={busy} action={action}/>}</div></div></>
 }
 function Cancellation({c,busy,action}){
  const [note,setNote]=useState('');
@@ -146,25 +146,53 @@ function BankDocument({c,busy,upload}){
  <button disabled={busy}>Subir formulario firmado</button></form></section>;
 }
 
-function Elaboration({c,busy,action,upload}){
+function Elaboration({c,busy,action}){
  const kinds=stepDocs.elaboracion;
  const saved=new Set(c.valid_stage_document_kinds||[]);
- const ready=kinds.every(kind=>saved.has(kind));
  const [agreement,setAgreement]=useState(c.agreement||'');
  const [note,setNote]=useState('');
- return <>
- <h3>Documentos obligatorios · {kinds.filter(kind=>saved.has(kind)).length} de 3</h3>
- {kinds.map(kind=><form className="action-form" key={kind} onSubmit={e=>{e.preventDefault();upload(new FormData(e.target))}}>
- <input type="hidden" name="kind" value={kind}/>
- <strong>{titles[kind]} · {saved.has(kind)?'Adjunto':'Pendiente'}</strong>
- <Field label={'PDF de '+titles[kind].toLowerCase()}><input type="file" name="file" accept="application/pdf,.pdf" required/></Field>
- <button disabled={busy}>{saved.has(kind)?'Subir nueva versión':'Subir PDF'}</button>
- </form>)}
- <form className="action-form" onSubmit={e=>{e.preventDefault();action({action:'advance',agreement,note})}}>
- <Field label="Número de convenio"><input required maxLength="80" value={agreement} onChange={e=>setAgreement(e.target.value)}/></Field>
- <Field label="Observación"><textarea maxLength="2000" rows="2" value={note} onChange={e=>setNote(e.target.value)}/></Field>
- <button className="primary" disabled={busy||!ready}>Completar elaboración</button>
- </form></>;
+ const [files,setFiles]=useState({});
+ const included=kinds.filter(kind=>!files[kind]?.error&&(saved.has(kind)||files[kind]?.file));
+
+ function choose(kind,input){
+   const file=input.files[0];
+   if(file&&(!/\.pdf$/i.test(file.name)||file.size<5||file.size>8*1024*1024)){
+     setFiles(current=>({...current,[kind]:{error:'Selecciona un PDF de hasta 8 MB.'}}));
+     return;
+   }
+   setFiles(current=>({...current,[kind]:{file}}));
+ }
+
+ function submit(event){
+   event.preventDefault();
+   if(busy||included.length!==kinds.length)return;
+   const data=new FormData();
+   data.set('data',JSON.stringify({version:c.version,agreement,note}));
+   for(const kind of kinds){
+     if(files[kind]?.file)data.set(kind,files[kind].file);
+   }
+   action(data);
+ }
+
+ return <form className="action-form" onSubmit={submit}>
+ <h3>Documentos obligatorios · {included.length} de {kinds.length}</h3>
+ <p className="muted">Los PDF seleccionados se guardarán al completar la elaboración.</p>
+ {kinds.map(kind=>{
+   const {file,error}=files[kind]||{};
+   const available=!error&&(file||saved.has(kind));
+   return <div className={'elaboration-file'+(available?' ready':'')} key={kind}>
+     <label className="field">{titles[kind]}
+       <input type="file" name={kind} accept="application/pdf,.pdf" disabled={busy}
+         onChange={e=>choose(kind,e.currentTarget)}/>
+     </label>
+     <small role="status">{file?'✓ Listo para guardar · '+file.name:saved.has(kind)?'✓ PDF guardado':'Pendiente'}</small>
+     {error&&<p className="error" role="alert">{error}</p>}
+   </div>;
+ })}
+ <Field label="Número de convenio"><input required maxLength="80" value={agreement} disabled={busy} onChange={e=>setAgreement(e.target.value)}/></Field>
+ <Field label="Observación"><textarea maxLength="2000" rows="2" value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/></Field>
+ <button className="primary" disabled={busy||included.length!==kinds.length}>{busy?'Guardando…':'Completar elaboración'}</button>
+ </form>;
 }
 
 function Actions({ctx,c,busy,correct,action,upload}){
@@ -174,7 +202,7 @@ function Actions({ctx,c,busy,correct,action,upload}){
  const returning=['documental','presupuesto','academica','decanato','contabilidad'].includes(c.stage)||c.stage==='contraloria'&&c.approval_observed;
  const remaining=c.installments.filter(i=>!i.paid_on&&(c.stage==='pago'&&c.legacy_payment||!c.active_installment||i.id===c.active_installment));
  const observe=c.stage==='contraloria'&&c.approval_route==='comptroller';
- if(c.stage==='elaboracion')return <Elaboration c={c} busy={busy} action={action} upload={upload}/>;
+ if(c.stage==='elaboracion')return <Elaboration c={c} busy={busy} action={action}/>;
  if(c.stage==='intake')return <><p className="tip">{c.events.find(e=>e.destination==='intake')?.note||'Revisa las observaciones del historial.'}</p><button className="primary" onClick={correct}>Editar y reenviar</button></>;
  return <>{c.stage==='boletas'&&<p className="tip">{kinds.includes('informe')?'Usa el certificado de cuota única o final y adjunta el informe final de labores.':'Usa el certificado de cuota intermedia.'}</p>}
  {kinds.length>0&&<form className="action-form" onSubmit={e=>{e.preventDefault();upload(new FormData(e.target))}}><h3>Adjuntar respaldo</h3><Field label="Tipo de documento"><select name="kind">{kinds.map(k=><option key={k} value={k}>{titles[k]}</option>)}</select></Field>{['boletas','pago'].includes(c.stage)&&<Field label="Cuota"><select name="installment" required defaultValue={remaining.length===1?remaining[0].id:''}><option value="">Selecciona el mes</option>{remaining.map(i=><option key={i.id} value={i.id}>{i.month}</option>)}</select></Field>}<Field label="Archivo PDF"><input type="file" accept="application/pdf,.pdf" name="file" required/></Field><button disabled={busy}>Subir documento</button></form>}

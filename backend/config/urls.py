@@ -15,6 +15,7 @@ urlpatterns = [
     path("api/cases/<int:pk>/", views.detail),
     path("api/cases/<int:pk>/correct/", views.correct),
     path("api/cases/<int:pk>/action/", views.action),
+    path("api/cases/<int:pk>/elaboration/", views.elaborate),
     path("api/cases/<int:pk>/documents/", views.upload),
     path("api/cases/<int:pk>/bundle/", views.bundle),
     path("api/documents/<int:pk>/", views.download),
