@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import './style.css';
 import './login.css';
 import facultyPhoto from './assets/facultad-filosofia.jpeg';
+import facultyPhotoLarge from './assets/facultad-filosofia-pantalla.webp';
 import facultyLogo from './assets/logo-facultad-filosofia.png';
 import Wizard from './RequestWizard.jsx';
 import UserManagement,{TemporaryPassword} from './UserManagement.jsx';
@@ -54,47 +55,48 @@ function Login({ctx,onLogin}){
   }
 
   return <main className="login-page">
-    <div className="login-card">
-      <section className="login-brand" aria-labelledby="login-faculty">
-        <img className="login-photo" src={facultyPhoto} width="678" height="452" alt=""/>
-        <div className="login-brand-text">
-          <p>Acceso institucional</p>
-          <h1 id="login-faculty">Facultad de Filosofía y Humanidades</h1>
-        </div>
-      </section>
-      <section className="login-access" aria-labelledby="login-title">
-        <div className="login-form">
-          <img className="login-faculty-logo" src={facultyLogo} width="612" height="235" alt="Facultad de Filosofía y Humanidades, Universidad de Chile"/>
-          <p className="login-system"><strong>SITRAH</strong> · Sistema de Tramitación de Honorarios</p>
-          <h2 id="login-title">Iniciar sesión</h2>
-          <p className="login-intro">Ingresa con tu cuenta asignada.</p>
-          <form onSubmit={enter}>
-            <Field label="Usuario"><input name="username" autoComplete="username" required value={username} onChange={event=>setUsername(event.target.value)}/></Field>
-            <div className="field">
-              <label htmlFor="login-password">Contraseña</label>
-              <div className="login-password-control">
-                <input id="login-password" name="password" type={passwordVisible?'text':'password'} autoComplete="current-password" required/>
-                <button className="login-password-toggle" type="button" aria-label={passwordAction} aria-controls="login-password"
-                  title={passwordAction} onClick={()=>setPasswordVisible(visible=>!visible)}>
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                    <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/>
-                    <circle cx="12" cy="12" r="2.6"/>
-                    {passwordVisible&&<path d="m3 3 18 18"/>}
-                  </svg>
-                </button>
-              </div>
+    <section className="login-brand" aria-labelledby="login-faculty">
+      <img className="login-photo" src={facultyPhoto}
+          srcSet={`${facultyPhoto} 678w, ${facultyPhotoLarge} 1356w`}
+          sizes="(max-width: 745px) max(100vw, 368px), max(56vw, 126vh)"
+          width="678" height="452" alt=""/>
+      <div className="login-brand-text">
+        <p>Acceso institucional</p>
+        <h1 id="login-faculty">Facultad de Filosofía y Humanidades</h1>
+      </div>
+    </section>
+    <section className="login-access" aria-labelledby="login-title">
+      <div className="login-form">
+        <img className="login-faculty-logo" src={facultyLogo} width="612" height="235" alt="Facultad de Filosofía y Humanidades, Universidad de Chile"/>
+        <p className="login-system"><strong>SITRAH</strong> · Sistema de Tramitación de Honorarios</p>
+        <h2 id="login-title">Iniciar sesión</h2>
+        <p className="login-intro">Ingresa con tu cuenta asignada.</p>
+        <form onSubmit={enter}>
+          <Field label="Usuario"><input name="username" autoComplete="username" required value={username} onChange={event=>setUsername(event.target.value)}/></Field>
+          <div className="field">
+            <label htmlFor="login-password">Contraseña</label>
+            <div className="login-password-control">
+              <input id="login-password" name="password" type={passwordVisible?'text':'password'} autoComplete="current-password" required/>
+              <button className="login-password-toggle" type="button" aria-label={passwordAction} aria-controls="login-password"
+                title={passwordAction} onClick={()=>setPasswordVisible(visible=>!visible)}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/>
+                  <circle cx="12" cy="12" r="2.6"/>
+                  {passwordVisible&&<path d="m3 3 18 18"/>}
+                </svg>
+              </button>
             </div>
-            <ErrorBox message={message}/>
-            <button className="primary login-submit" type="submit" disabled={busy}>{busy?'Ingresando…':'Ingresar'}<span aria-hidden="true">→</span></button>
-          </form>
-          {ctx.demo&&<details open className="login-demo">
-            <summary>Cuentas de demostración</summary>
-            <p>Contraseña común: <code>Sitrah-Demo-2026</code></p>
-            <div className="demo-users">{Object.entries(ctx.roles).map(([role,label])=><button type="button" key={role} title={role} onClick={()=>setUsername(role)}>{label}</button>)}</div>
-          </details>}
-        </div>
-      </section>
-    </div>
+          </div>
+          <ErrorBox message={message}/>
+          <button className="primary login-submit" type="submit" disabled={busy}>{busy?'Ingresando…':'Ingresar'}<span aria-hidden="true">→</span></button>
+        </form>
+        {ctx.demo&&<details open className="login-demo">
+          <summary>Cuentas de demostración</summary>
+          <p>Contraseña común: <code>Sitrah-Demo-2026</code></p>
+          <div className="demo-users">{Object.entries(ctx.roles).map(([role,label])=><button type="button" key={role} title={role} onClick={()=>setUsername(role)}>{label}</button>)}</div>
+        </details>}
+      </div>
+    </section>
   </main>;
 }
 function App(){
