@@ -43,7 +43,7 @@ test('statistics shows all three measures and reloads for the selected year', as
   await act(async()=>root.render(React.createElement(Dashboard,{
     api,stages:[['documental','Revisión documental']],stamp:value=>value.slice(0,10),
   })));
-  for(const text of ['Pendientes por etapa','Tiempos de tramitación','Devoluciones por etapa y motivo','Revisar glosa']){
+  for(const text of ['Pendientes por etapa','Tiempos de tramitación','Devoluciones por etapa y motivo','Plazo del 90 %','Revisar glosa']){
     assert.ok(document.body.textContent.includes(text));
   }
   const select=document.querySelector('select');

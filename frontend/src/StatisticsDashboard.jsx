@@ -28,9 +28,9 @@ function Backlog({rows,label,stamp,historical}) {
 function Durations({data,label}) {
   return <section className="panel pad">
     <h2>Tiempos de tramitación</h2>
-    <p className="muted">Días transcurridos. La mediana es el valor central y el P90 indica el plazo dentro del cual terminó al menos el 90 % de los registros.</p>
+    <p className="muted">Días transcurridos. La mediana indica en cuántos días terminó la mitad de los pasos de una etapa. El plazo del 90 % indica en cuántos días terminó al menos el 90 % de esos pasos.</p>
     <div className="table-wrap"><table>
-      <thead><tr><th scope="col">Etapa</th><th scope="col">Salidas de la etapa</th><th scope="col">Mediana</th><th scope="col">P90</th></tr></thead>
+      <thead><tr><th scope="col">Etapa</th><th scope="col">Salidas de la etapa</th><th scope="col">Mediana</th><th scope="col">Plazo del 90 %</th></tr></thead>
       <tbody>{data.stages.map(row=><tr key={row.stage}>
         <th scope="row">{label(row.stage)}</th><td>{number(row.count)}</td>
         <td>{number(row.median_days)}</td><td>{number(row.p90_days)}</td>
