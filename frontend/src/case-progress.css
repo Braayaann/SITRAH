@@ -1,0 +1,136 @@
+.case-progress {
+  container: case-progress / inline-size;
+  margin-bottom: 18px;
+  padding: 18px;
+}
+
+.case-progress-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.case-progress-title, .case-progress-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 10px;
+}
+
+.case-progress-title h2 { font-size: 19px }
+.case-progress-header small, .case-progress-summary p { color: #546b80 }
+.case-progress-header small { display: block; margin-top: 5px; font-size: 12px }
+.case-progress-summary p { margin: 0; font-size: 12px }
+.case-progress-summary strong { color: #1c3348 }
+.case-progress-toggle { display: none }
+
+.case-progress-steps {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  row-gap: 10px;
+  padding: 0;
+  margin: 17px 0 0;
+  list-style: none;
+}
+
+.case-progress-steps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 3px;
+  color: #3c566e;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.case-progress-steps li:not(:last-child)::after {
+  position: absolute;
+  top: 21px;
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: #dbe4ed;
+  content: '';
+}
+
+.case-progress-steps li.done::after { background: #b8d6c5 }
+.case-progress-steps li.done:has(+ .current)::after {
+  background: linear-gradient(90deg, #b8d6c5, #83abc9);
+}
+
+.case-progress-marker {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #fff;
+  background: #eaf0f5;
+  color: #4d667e;
+  font-weight: 750;
+}
+
+.case-progress-steps .done .case-progress-marker { color: #216448; background: #e1f1e8 }
+.case-progress-steps .current { border-radius: 9px; color: #164a74; background: #edf5fc; font-weight: 750 }
+.case-progress-steps .current .case-progress-marker { color: #fff; background: #256c9d; box-shadow: 0 0 0 3px #edf5fc }
+.case-progress-steps .cancelled { border-radius: 9px; color: #785313; background: #fbf4e8; font-weight: 700 }
+.case-progress-steps .cancelled .case-progress-marker { color: #785313; background: #f5e4c4; box-shadow: 0 0 0 3px #fbf4e8 }
+.case-progress-label { position: relative; overflow-wrap: anywhere }
+.case-progress-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.case-progress-steps :is(.current, .cancelled) .case-progress-state {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  margin-top: 2px;
+  clip-path: none;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+@container case-progress (max-width: 1030px) {
+  .case-progress-steps { grid-template-columns: repeat(6, minmax(0, 1fr)) }
+  .case-progress-steps li:nth-child(6n)::after { display: none }
+}
+
+@container case-progress (max-width: 555px) {
+  .case-progress-toggle {
+    display: inline-block;
+    margin-top: 13px;
+    padding: 7px 0;
+    border: 0;
+    color: #185789;
+    background: transparent;
+  }
+
+  .case-progress-toggle[aria-expanded="false"] + .case-progress-steps { display: none }
+  .case-progress-steps { grid-template-columns: minmax(0, 1fr); gap: 3px; margin-top: 4px }
+  .case-progress-steps li { flex-direction: row; gap: 12px; padding: 7px 8px; text-align: left; font-size: 12px }
+  .case-progress-steps li:not(:last-child)::after {
+    display: block;
+    top: 21px;
+    left: 21px;
+    width: 2px;
+    height: calc(100% + 3px);
+  }
+
+  .case-progress-steps li.done:has(+ .current)::after {
+    background: linear-gradient(180deg, #b8d6c5, #83abc9);
+  }
+}

@@ -183,3 +183,43 @@ test('cancellation shows a warning and requires a reason before confirmation', a
   assert.deepEqual(sent,[{action:'cancel',note:'Solicitud duplicada',confirmed:true}]);
   assert.equal(dialog.open,false);
 });
+
+test('the visible case progress distinguishes current, returned, cancelled and closed stages', async t => {
+  const render=await detailHarness(t);
+  const ctx={user:{role:'academica'},roles:{},specialties:{},stages:[
+    ['intake','Solicitud y antecedentes','requirente'],
+    ['academica','Dirección Académica','academica'],
+    ['pago','Pago y cierre','contabilidad'],
+  ]};
+  const c={id:10,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'academica',
+    stage_since:'2026-12-04T15:11:00Z',version:1,pending:false,bank:null,data:{},
+    consultations:[{decision:'pending'}],installments:[],documents:[],events:[]};
+  const progress=()=>document.querySelector('.case-progress');
+  const steps=()=>progress().querySelector('ol');
+  const current=()=>steps().querySelector('[aria-current="step"]');
+  const completed=()=>steps().querySelectorAll('.done').length;
+
+  await render(ctx,c);
+  assert.equal(steps().children.length,3);
+  assert.equal(completed(),1);
+  assert.match(current().textContent,/Dirección Académica/);
+  assert.match(progress().textContent,/1 consulta\(s\) pendiente\(s\)/);
+  const toggle=progress().querySelector('button');
+  await act(async()=>toggle.click());
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
+
+  await render(ctx,{...c,stage:'intake',returned_from:'academica'});
+  assert.equal(completed(),0);
+  assert.match(current().textContent,/Solicitud y antecedentes/);
+  assert.match(progress().textContent,/Devuelto a la unidad/);
+
+  await render(ctx,{...c,cancelled_at:c.stage_since});
+  assert.equal(completed(),1);
+  assert.equal(current(),null);
+  assert.match(steps().querySelector('.cancelled').textContent,/Etapa al cancelar/);
+
+  await render(ctx,{...c,stage:'pago',closed_at:c.stage_since});
+  assert.equal(completed(),3);
+  assert.equal(current(),null);
+  assert.match(progress().textContent,/Pagado y cerrado/);
+});

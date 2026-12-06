@@ -2,6 +2,7 @@ import React,{useEffect,useState,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
 import './login.css';
+import './case-progress.css';
 import facultyPhoto from './assets/facultad-filosofia.jpeg';
 import facultyPhotoLarge from './assets/facultad-filosofia-pantalla.webp';
 import facultyLogo from './assets/logo-facultad-filosofia.png';
@@ -164,6 +165,43 @@ function FinancePanel({c,busy,action}){
  const [data,setData]=useState({...c.data,installments:c.installments.length?c.installments:[blankPart()]});
  return <form className="action-form" onSubmit={e=>{e.preventDefault();action({action:'finance',cost_center:data.cost_center,amount:Number(data.amount),installments:data.installments.map(i=>({month:i.month,amount:Number(i.amount)}))})}}><h3>Cálculo docente</h3><Field label="Centro de costo"><input required value={data.cost_center||''} onChange={e=>setData(d=>({...d,cost_center:e.target.value}))}/></Field><p className="tip">Registra el cálculo interno y las cuotas. Después podrás visar el presupuesto.</p><FinanceFields data={data} change={(k,v)=>setData(d=>({...d,[k]:v}))}/><button disabled={busy}>Guardar cálculo docente</button></form>
 }
+function CaseProgress({ctx,c,at,pendingCount}){
+  const [expanded,setExpanded]=useState(false);
+  const stageName=c.stage==='contraloria'
+    ? approvalLabel[c.approval_route]||nameOf(ctx,c.stage)
+    : nameOf(ctx,c.stage);
+  const completed=c.closed_at?ctx.stages.length:Math.max(0,at);
+  const current=at>=0&&!c.cancelled_at&&!c.closed_at;
+  const title=c.cancelled_at?'Cancelado':c.closed_at?'Pagado y cerrado':stageName;
+
+  return <section className="panel case-progress" aria-label="Seguimiento del expediente">
+    <header className="case-progress-header">
+      <div>
+        <div className="case-progress-title">
+          <h2>{title}</h2>
+          {current&&<span className="badge">{c.returned_from?'Devuelto a la unidad':'En curso'}</span>}
+        </div>
+        <small>{c.cancelled_at?'Última etapa: '+stageName:c.closed_at?'Cerrado el '+stamp(c.closed_at):'Desde '+stamp(c.stage_since)}</small>
+      </div>
+      <div className="case-progress-summary">
+        <p><strong>{completed} de {ctx.stages.length}</strong> etapas completadas</p>
+        {c.stage==='academica'&&pendingCount>0&&<span className="badge amber">{pendingCount} consulta(s) pendiente(s)</span>}
+      </div>
+    </header>
+    <button className="case-progress-toggle" type="button" aria-expanded={expanded} aria-controls="case-progress-steps"
+      onClick={()=>setExpanded(open=>!open)}>{expanded?'Ocultar etapas':'Ver las '+ctx.stages.length+' etapas'}</button>
+    <ol id="case-progress-steps" className="case-progress-steps" aria-label="Etapas del expediente" role="list">
+      {ctx.stages.map(([key,label],index)=>{
+        const state=index<completed?'done':index!==at?'pending':current?'current':'cancelled';
+        const stateText={done:'Completada',current:'En curso',cancelled:'Etapa al cancelar',pending:'Pendiente'}[state];
+        return <li key={key} className={state} aria-current={state==='current'?'step':undefined}>
+          <span className="case-progress-marker" aria-hidden="true">{state==='done'?'✓':index+1}</span>
+          <span className="case-progress-label">{index===at?stageName:label}<span className="case-progress-state">{stateText}</span></span>
+        </li>;
+      })}
+    </ol>
+  </section>;
+}
 function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  const [tab,setTab]=useState('info');
  const d=c.data, at=ctx.stages.findIndex(s=>s[0]===c.stage);
@@ -176,7 +214,7 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  {c.approved_at&&!c.cancelled_at&&ctx.user.role==='requirente'&&<p className="notice">Convenio aprobado el {stamp(c.approved_at)}. <button className="link" onClick={()=>setTab('docs')}>Ver decreto y documentos</button></p>}
  {c.stage==='contraloria'&&c.approval_observed&&<p className="tip">Contraloría observó el convenio. {c.events.find(e=>e.action==='Observación de Contraloría')?.note}</p>}
  {c.cancelled_at&&<p className="tip">Cancelado el {stamp(c.cancelled_at)}. {c.events.find(e=>e.action==='Expediente cancelado')?.note}</p>}
- <section className="panel step-panel"><div className="panel-head"><div><h2>{c.cancelled_at?'Cancelado':c.stage==='contraloria'?approvalLabel[c.approval_route]||nameOf(ctx,c.stage):nameOf(ctx,c.stage)}</h2><small>{c.cancelled_at?'Última etapa: '+nameOf(ctx,c.stage):'Desde '+stamp(c.stage_since)}</small></div>{c.stage==='academica'&&pending.length>0&&<span className="badge amber">{pending.length} consulta(s) pendiente(s)</span>}</div><div className="track">{ctx.stages.map(([key,label],i)=><div key={key} className={c.closed_at||i<at?'done':i===at&&!c.cancelled_at?'current':''}><b>{c.closed_at||i<at?'✓':i+1}</b><span>{label}</span></div>)}</div></section>
+ <CaseProgress ctx={ctx} c={c} at={at} pendingCount={pending.length}/>
  <div className="detail-layout"><section className="panel"><div className="tabs">{[['info','Información'],['docs','Documentos'],['consultas','Consultas'],...(c.events.length?[['history','Historial']]:[])].map(([k,v])=><button className={tab===k?'current':''} key={k} onClick={()=>setTab(k)}>{v}</button>)}</div><div className="pad">
  {tab==='info'&&<><h2>Datos de la prestación</h2><dl>{['category','honorarium_type','workload','weekly_hours','total_hours','supervisor_identifier','certificate_type','travel','travel_reason','start','end','work','cost_center','requester','position','contact','request_date','identifier','nationality','email','address','locality','provider_phone','requester_phone','lective_hours','non_lective_hours','supervisor','service_location','justification','public_entity','public_contract','public_hours','public_duties','public_schedule','public_period','summer_reason','remarks'].filter(k=>d[k]!=null&&d[k]!=='').map(k=><div key={k}><dt>{labels[k]}</dt><dd>{d[k]}</dd></div>)}</dl>{c.installments.length>0&&<><h3>Cuotas</h3>{c.installments.map(i=><div className="line" key={i.id}><span>{i.month}</span><strong>{CLP(i.amount)}</strong><span className={'badge '+(i.paid_on?'green':'')}>{i.paid_on?'Pagada · '+i.paid_on:'Pendiente'}</span></div>)}</>}</>}
  {tab==='docs'&&<><h2>Documentos del expediente</h2>{c.can_download_bundle&&<p><a href={'/api/cases/'+c.id+'/bundle/'}>Descargar todos los antecedentes (ZIP) ↓</a></p>}{!c.documents.length&&<p className="muted">Todavía no hay documentos disponibles para este perfil.</p>}{c.documents.map(f=><div className="line" key={f.id}><div><strong>{titles[f.kind]}</strong><small>{f.name} · {stamp(f.created_at)}{f.installment_id?' · '+c.installments.find(i=>i.id===f.installment_id)?.month:''}</small></div><a href={'/api/documents/'+f.id+'/'}>Descargar PDF ↓</a></div>)}</>}
