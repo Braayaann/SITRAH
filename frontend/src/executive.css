@@ -109,3 +109,66 @@
   .case-heading-summary { grid-template-columns: repeat(2, minmax(0,1fr)) }
   .case-information-group dl { grid-template-columns: minmax(0,1fr) }
 }
+
+.app .summary-stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 8px;
+}
+
+.app .summary-stat > span { min-width: 0; align-self: center; line-height: 1.4 }
+.app .summary-stat b { margin: 0; grid-column: 1; line-height: 1.1 }
+
+.summary-stat .summary-icon {
+  width: 33px;
+  height: 33px;
+  padding: 7px;
+  border-radius: 9px;
+  background: #e9f2f9;
+  color: #1f608c;
+}
+
+.summary-stat .summary-icon--returned { color: #8a5517; background: #fbf0dc }
+.summary-stat .summary-icon--paid { color: #25624b; background: #e7f4ed }
+
+.case-history-order { margin-top: 6px }
+.case-history { list-style: none; padding: 0; margin: 4px 0 0 }
+
+.case-history-entry {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  position: relative;
+}
+
+.case-history-entry:not(:last-child)::after {
+  position: absolute;
+  top: 36px;
+  bottom: -17px;
+  left: 14px;
+  width: 1px;
+  background: #d7e2ec;
+  content: '';
+}
+
+.case-history-number {
+  min-width: 29px;
+  padding: 3px 5px;
+  z-index: 1;
+  border-radius: 7px;
+  background: #e9f2f9;
+  color: #194f79;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.6;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .app .summary-stat { gap: 4px }
+  .app .summary-stat > span { font-size: 11px }
+  .summary-stat .summary-icon { width: 26px; height: 26px; padding: 5px }
+}

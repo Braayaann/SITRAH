@@ -142,11 +142,31 @@ function App(){
  <footer>SITRAH <span>Facultad de Filosofía y Humanidades · Universidad de Chile</span></footer></main></div></div>
 }
 function Heading({title,sub,children}){return <div className="heading"><div><span className="eyebrow">CONVENIOS A HONORARIOS</span><h1>{title}</h1><p>{sub}</p></div><div>{children}</div></div>}
+const summaryIcons={
+  records:<><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M8 12h8m-8 4h5"/></>,
+  pending:<><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></>,
+  returned:<path d="m8 5-5 5 5 5m-5-5h10a6 6 0 0 1 0 12"/>,
+  paid:<><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="m9 12 2 2 4-4M6 9h1m10 6h1"/></>,
+};
+
+function SummaryIcon({name}){
+  return <svg className={'summary-icon summary-icon--'+name} viewBox="0 0 24 24" width="20" height="20"
+    fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"
+    aria-hidden="true" focusable="false">{summaryIcons[name]}</svg>;
+}
+
 function List({ctx,rows,inbox,open,create,refresh}){
  const [q,setQ]=useState(''),[stage,setStage]=useState('');
  const data=rows.filter(r=>(!inbox||r.pending)&&(stage==='cancelled'?r.cancelled_at:!r.cancelled_at&&(!stage||(stage==='approved'?r.approved_at:r.stage===stage)))&&[r.number,r.provider,r.unit,r.agreement,r.decree].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
  return <><Heading title={inbox?'Bandeja de trabajo':'Solicitudes'} sub={inbox?'Revisa los expedientes que necesitan una acción de tu perfil.':'Consulta el estado, la unidad y los identificadores de cada expediente.'}>{ctx.user.role==='requirente'&&(ctx.intake_open?<button className="primary" onClick={create}>＋ Nueva solicitud</button>:<span className="badge amber">Ingreso cerrado en febrero</span>)}</Heading>
- <div className="stats">{[['Expedientes vigentes o cerrados',rows.filter(r=>!r.cancelled_at).length,'▤'],['Requieren mi acción',rows.filter(r=>r.pending).length,'◷'],['Devueltas',rows.filter(r=>r.status==='returned').length,'↶'],['Pagadas y cerradas',rows.filter(r=>r.closed_at).length,'✓']].map(([label,n,icon])=><div className="stat" key={label}><span>{label}</span><i>{icon}</i><b>{String(n).padStart(2,'0')}</b></div>)}</div>
+ <div className="stats">{[
+   ['Expedientes vigentes o cerrados',rows.filter(r=>!r.cancelled_at).length,'records'],
+   ['Requieren mi acción',rows.filter(r=>r.pending).length,'pending'],
+   ['Devueltas',rows.filter(r=>r.status==='returned').length,'returned'],
+   ['Pagadas y cerradas',rows.filter(r=>r.closed_at).length,'paid'],
+ ].map(([label,count,icon])=><div className="stat summary-stat" key={icon}>
+   <span>{label}</span><SummaryIcon name={icon}/><b>{String(count).padStart(2,'0')}</b>
+ </div>)}</div>
  <section className="panel"><div className="panel-head"><div><h2>{inbox?'Mis pendientes':'Expedientes registrados'}</h2><small>{data.length} {data.length===1?'solicitud':'solicitudes'}</small></div><button onClick={refresh}>↻ Actualizar</button></div><div className="filters"><input aria-label="Buscar solicitudes" placeholder="Buscar por solicitud, prestador, unidad, convenio o decreto" value={q} onChange={e=>setQ(e.target.value)}/><select aria-label="Filtrar por etapa" value={stage} onChange={e=>setStage(e.target.value)}><option value="">En trámite o cerrados</option>{ctx.stages.map(([key,label])=><option key={key} value={key}>{label}</option>)}<option value="closed">Cerrado</option>{!inbox&&<option value="cancelled">Cancelados</option>}<option value="approved">Convenio aprobado</option></select></div>
  <div className="table-wrap"><table><thead><tr><th>Solicitud</th><th>Prestador y unidad</th><th>Etapa actual</th><th>Monto bruto</th><th>Acción</th></tr></thead><tbody>{data.map(r=><tr key={r.id}><td><button className="link" onClick={()=>open(r.id)}>{r.number}</button><small>{r.agreement||'Sin n.º de convenio'}</small></td><td><strong>{r.provider}</strong><small>{r.unit}</small></td><td><span className={'badge '+(r.closed_at?'green':r.returned_from?'amber':'')}>{r.cancelled_at?'Cancelado':approvalLabel[r.approval_route]&&r.stage==='contraloria'?approvalLabel[r.approval_route]:nameOf(ctx,r.stage)}</span>{r.approved_at&&!r.cancelled_at&&ctx.user.role==='requirente'&&<small>Convenio aprobado · Ver documentos</small>}<small>{stamp(r.cancelled_at||r.stage_since)}</small></td><td>{CLP(r.amount)}</td><td><button onClick={()=>open(r.id)}>Ver expediente ↗</button></td></tr>)}</tbody></table>{!data.length&&<p className="empty">No hay solicitudes que coincidan con esta vista.</p>}</div></section></>
 }
@@ -243,7 +263,7 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  {tab==='info'&&<CaseInformation data={d} installments={c.installments}/>}
  {tab==='docs'&&<><h2>Documentos del expediente</h2>{c.can_download_bundle&&<p><a href={'/api/cases/'+c.id+'/bundle/'}>Descargar todos los antecedentes (ZIP) ↓</a></p>}{!c.documents.length&&<p className="muted">Todavía no hay documentos disponibles para este perfil.</p>}{c.documents.map(f=><div className="line" key={f.id}><div><strong>{titles[f.kind]}</strong><small>{f.name} · {stamp(f.created_at)}{f.installment_id?' · '+c.installments.find(i=>i.id===f.installment_id)?.month:''}</small></div><a href={'/api/documents/'+f.id+'/'}>Descargar PDF ↓</a></div>)}</>}
  {tab==='consultas'&&<><h2>Consultas académicas</h2>{!c.consultations.length&&<p className="muted">Todavía no hay consultas registradas.</p>}{c.consultations.map(q=><article className="history" key={q.id}><div><strong>{ctx.specialties[q.specialty]||q.specialty}</strong> <span className="badge">{({pending:'Pendiente',approved:'Visto bueno',observed:'Con observaciones',cancelled:'Cancelada'})[q.decision]}</span></div><small>{stamp(q.created_at)}</small><p>{q.question}</p>{q.answer&&<p className="tip">{q.answer}</p>}</article>)}</>}
- {tab==='history'&&<><h2>Historial de acciones</h2>{c.events.map((e,i)=><article className="history" key={i}><strong>{e.action}</strong><small>{e.actor} · {stamp(e.created_at)}</small>{e.origin!==e.destination&&<p>{nameOf(ctx,e.origin)} → {nameOf(ctx,e.destination)}</p>}{e.note&&<p>{e.note}</p>}</article>)}</>}
+ {tab==='history'&&<CaseHistory ctx={ctx} events={c.events}/>}
  </div></section><div className="detail-actions"><section className="panel pad action-panel"><h2>Acciones de la etapa</h2>
  <dl className="case-action-summary">
    <div><dt>Unidad a cargo</dt><dd>{c.closed_at?'Expediente finalizado':ctx.roles[ctx.stages[at]?.[2]]||'Sin asignar'}</dd></div>
@@ -257,6 +277,28 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  {c.pending&&c.stage==='presupuesto'&&c.category===teaching&&<FinancePanel key={'finance:'+c.version} c={c} busy={busy} action={action}/>}
  {c.pending?<Actions key={c.stage==='elaboracion'?c.stage:'actions:'+c.version} ctx={ctx} c={c} busy={busy} correct={correct} action={action} upload={upload}/>:<p className="tip">Este expediente no requiere una acción de tu perfil.</p>}</section>{c.can_upload_bank&&<BankDocument key={'signed-bank:'+c.version} c={c} busy={busy} upload={upload}/>} {c.bank!==null&&<BankPanel key={'bank:'+c.version} c={c} busy={busy} action={action}/>}</div></div></>
 }
+function CaseHistory({ctx,events}){
+  return <>
+    <h2>Historial de acciones</h2>
+    <p className="muted case-history-order">Más recientes primero. La acción 1 fue la primera registrada.</p>
+    <ol className="case-history" reversed role="list" aria-label="Acciones del expediente">
+      {events.map((event,index)=>{
+        // The API returns the newest events first, including ones with the same timestamp.
+        const number=events.length-index;
+        return <li className="history case-history-entry" key={number}>
+          <span className="case-history-number">{number}</span>
+          <div>
+            <strong>{event.action}</strong>
+            <small>{event.actor} · {stamp(event.created_at)}</small>
+            {event.origin!==event.destination&&<p>{nameOf(ctx,event.origin)} → {nameOf(ctx,event.destination)}</p>}
+            {event.note&&<p>{event.note}</p>}
+          </div>
+        </li>;
+      })}
+    </ol>
+  </>;
+}
+
 function CaseInformation({data,installments}){
   return <div className="case-information">
     {caseFieldGroups.map(([heading,keys])=>{

@@ -223,3 +223,29 @@ test('the visible case progress distinguishes current, returned, cancelled and c
   assert.equal(current(),null);
   assert.match(progress().textContent,/Pagado y cerrado/);
 });
+
+test('history numbers events from the first action while keeping the newest first', async t => {
+  const render=await detailHarness(t);
+  const ctx={user:{role:'academica'},roles:{},specialties:{},stages:[
+    ['intake','Solicitud y antecedentes','requirente'],
+    ['documental','Revisión documental DEA','secretaria_dea'],
+  ]};
+  const event={actor:'Unidad de ejemplo',created_at:'2026-12-04T15:11:00Z',origin:'intake',destination:'documental'};
+  const first={...event,action:'Solicitud ingresada'};
+  const second={...event,action:'Documento adjuntado',note:'Memorando de ejemplo'};
+  const c={id:11,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'documental',
+    stage_since:event.created_at,version:1,pending:false,bank:null,data:{},
+    consultations:[],installments:[],documents:[],events:[second,first]};
+
+  await render(ctx,c);
+  await act(async()=>[...document.querySelectorAll('.tabs button')].find(button=>button.textContent==='Historial').click());
+  const entries=()=>[...document.querySelectorAll('.case-history-entry')].map(entry=>[
+    entry.querySelector('.case-history-number').textContent,
+    entry.querySelector('strong').textContent,
+  ]);
+  assert.deepEqual(entries(),[['2','Documento adjuntado'],['1','Solicitud ingresada']]);
+  assert.match(document.querySelector('.case-history-entry').textContent,/Memorando de ejemplo/);
+
+  await render(ctx,{...c,version:2,events:[{...event,action:'Etapa completada'},second,first]});
+  assert.deepEqual(entries(),[['3','Etapa completada'],['2','Documento adjuntado'],['1','Solicitud ingresada']]);
+});
