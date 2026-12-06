@@ -34,6 +34,16 @@ La cuenta nominativa a la que TI haya otorgado el permiso verá **Gestión de us
 
 Al crear una cuenta o restablecer su acceso, entrega la contraseña temporal por el canal institucional. El titular debe cambiarla al entrar. Desactivar la cuenta cierra sus sesiones y conserva sus solicitudes y acciones.
 
+## Estadísticas para Dirección Académica
+
+La cuenta que gestiona usuarios también puede abrir **Estadísticas**.
+
+- **Pendientes por etapa** muestra los expedientes vigentes y el tiempo desde el ingreso del más antiguo de cada etapa. La fecha del filtro afecta los tiempos y las devoluciones. Los pendientes se calculan al momento de la consulta.
+- **Tiempos de tramitación** usa los ingresos y salidas registrados en el historial. Si un expediente vuelve a una etapa, cada paso terminado cuenta por separado. La mediana y el P90 se expresan en días transcurridos de 24 horas. El tiempo global va del ingreso al cierre. Se muestran por separado la aprobación interna y Contraloría, y los casos anteriores cuya vía quedó sin registrar.
+- **Devoluciones por etapa y motivo** registra cuántas devoluciones hubo y a cuántos expedientes afectaron. Varias devoluciones de un expediente cuentan como varios eventos. Los motivos se agrupan por etapa y texto, equiparando espacios y mayúsculas. Una observación de Contraloría se cuenta cuando se registra la devolución al requirente.
+
+Puedes cambiar entre los últimos 30, 90 y 365 días y volver a consultar con **Actualizar**.
+
 ## Formularios y soporte
 
 En **Formularios** descarga los modelos oficiales publicados. Si un formato aparece pendiente, solicita la versión aprobada al responsable DEA. Para informar un error, indica rol, folio, paso, hora y mensaje mostrado. Evita incluir datos bancarios o documentos personales en el reporte.

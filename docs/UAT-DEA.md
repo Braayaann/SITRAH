@@ -29,11 +29,12 @@
 | U12. Plantillas e historial | Todos los perfiles | Los Word publicados se descargan en sesión. Los que faltan muestran Pendiente de publicación. El historial distingue al funcionario, la acción, etapa, motivo y fecha. |
 | U13. Expedientes en trámite | TI y Contabilidad | Un expediente previo conserva folio, usuario, documentos e historial. Si ya estaba en revisión contable o pago, se puede continuar con los respaldos existentes y el formulario bancario firmado. Validar el seguimiento de expedientes originados por una cuenta inactiva. |
 | U14. Gestión de usuarios | Dirección Académica autorizada, TI y titular de la cuenta de prueba | El menú aparece solo a la cuenta autorizada. Probar creación, cambio obligatorio de contraseña, asignación de perfil y unidad, desactivación con cierre de sesión, reactivación, restablecimiento de contraseña y auditoría. Confirmar que una cuenta académica común recibe acceso denegado. |
+| U15. Estadísticas | Dirección Académica autorizada | Comparar pendientes y antigüedad por etapa con expedientes de prueba. Hacer una devolución con motivo conocido, aprobar convenios por ambas vías y cerrar un caso. Verificar que cambiar el período actualiza tiempos y devoluciones, que cancelados salen de pendientes y que una cuenta académica común no puede abrir el tablero. |
 
 ## Registro de hallazgos
 
 | Caso | Versión / fecha | Rol / folio ficticio | Resultado | Pasos para repetir y evidencia | Gravedad | Responsable / reprueba |
 | --- | --- | --- | --- | --- | --- | --- |
-| U01–U14 | Por completar | Por completar | Pendiente | Captura sin datos personales, resultado esperado y obtenido | Por clasificar | Por asignar |
+| U01–U15 | Por completar | Por completar | Pendiente | Captura sin datos personales, resultado esperado y obtenido | Por clasificar | Por asignar |
 
 DEA y Gestión de Personas validan el flujo y sus decisiones. Contabilidad valida los respaldos y la continuidad de las cuotas. TI valida privacidad, recuperación y soporte. La aprobación de la versión queda registrada con fecha, versión y responsables. Bloquean la salida los problemas de acceso indebido, pérdida de expedientes, clasificación equivocada o pago sin respaldo.

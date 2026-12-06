@@ -6,7 +6,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "test": "node --test src/request-form.test.js src/mutation.test.js src/detail.test.js"
+    "test": "node --test src/request-form.test.js src/mutation.test.js src/detail.test.js src/statistics.test.js"
   },
   "dependencies": {
     "react": "19.2.0",

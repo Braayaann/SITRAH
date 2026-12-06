@@ -1,5 +1,5 @@
 from django.urls import path
-from tramites import account_management, views
+from tramites import account_management, statistics, views
 
 urlpatterns = [
     path("api/health/", views.health),
@@ -8,6 +8,7 @@ urlpatterns = [
     path("api/logout/", views.sign_out),
     path("api/account/password/", account_management.change_password),
     path("api/manage/accounts/", account_management.accounts),
+    path("api/manage/statistics/", statistics.dashboard),
     path("api/manage/accounts/<int:pk>/", account_management.edit_account),
     path("api/cases/", views.cases),
     path("api/templates/<slug:key>/", views.template_download),

@@ -6,3 +6,16 @@
 
 /* Los enunciados conservan su énfasis; los valores se leen en peso normal. */
 .field input,.field select,.field textarea,.field option,.request-wizard .payment-totals b{font-weight:400}
+
+.statistics-dashboard { display:grid; gap:16px }
+.statistics-dashboard .heading, .statistics-summary { margin:0 }
+.statistics-summary { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.statistics-controls { display:flex; align-items:end; gap:12px; flex-wrap:wrap }
+.statistics-controls .field { min-width:min(245px,100%) }
+.statistic-volume { display:flex; align-items:center; gap:10px }
+.statistic-bar { width:100%; min-width:48px; max-width:140px; height:7px; border-radius:4px; background:var(--border); overflow:hidden }
+.statistic-bar > div { height:100%; background:var(--blue) }
+.statistic-stage-list { padding:0; display:grid; gap:9px }
+.statistic-stage-list li { display:grid; grid-template-columns:minmax(120px,1fr) minmax(48px,140px) 48px; align-items:center; gap:10px }
+.statistic-reason { white-space:normal; overflow-wrap:anywhere; min-width:160px }
+@media(max-width:600px) { .statistics-summary { grid-template-columns:1fr } }
