@@ -1,0 +1,111 @@
+.app {
+  --nav: #16344c;
+  --blue: #22618d;
+  --border: #d7e2ec;
+  --muted: #526a7e;
+  background: #eff3f6;
+}
+
+.app .side {
+  background: linear-gradient(170deg, #183c56, #132d44 72%);
+}
+
+.app .side nav button { border-radius: 8px }
+.app .side nav button.selected { background: #ffffff23 }
+.app .workspace > header { border-bottom-color: var(--border) }
+.app .workspace-main { min-width: 0 }
+.app .demo { margin-bottom: 16px }
+.app :is(.panel, .stat) { border-radius: 12px; box-shadow: 0 3px 12px #1b385308 }
+.app .panel-head { flex-wrap: wrap }
+.app .workspace-main > .panel + .panel { margin-top: 14px }
+.app .stats { gap: 12px; margin-bottom: 16px }
+.app .statistics-dashboard :is(.heading, .statistics-summary) { margin: 0 }
+.app .stat { padding: 17px 18px; border-top: 3px solid #a8c4d8 }
+.app .stat span { font-size: 12px }
+.app :is(.stat b, .case-heading-summary dd) { font-variant-numeric: tabular-nums }
+.app .stat b { color: #183d5a }
+.app .panel-head h2 { color: #1b3a53 }
+.app :is(td, th) { padding-block: 13px }
+.app thead th { background: #edf4f9; color: #395a73 }
+.app .filters { padding-top: 3px }
+.app .flow > article { border-top: 3px solid #aac4d7 }
+.app .flow .badge { white-space: normal }
+
+.app .heading, .account-access .heading {
+  padding: clamp(17px, 3vw, 31px);
+  border-radius: 13px;
+  background: linear-gradient(111deg, #15344e, #245674);
+  color: #fff;
+}
+
+.app .heading { margin-bottom: 16px }
+.app .heading h1, .account-access .heading h1 { overflow-wrap: anywhere; line-height: 1.14 }
+.app .heading p:not(:where(dialog p)), .account-access .heading p { color: #ddebf4 }
+.app .heading .eyebrow { color: #f1dcb7 }
+.app .heading button:not(:where(.link, .cancel-expediente, dialog button)) { color: #fff; background: #ffffff16; border-color: #ffffff63 }
+.app .heading button:not(:where(.link, .cancel-expediente, dialog button)):hover:not(:disabled) { color: #fff; background: #ffffff2d }
+.app .heading button.primary:not(:where(dialog button)) { color: #19405e; background: #f4faff; border-color: #edf6ff }
+.app .heading button.primary:not(:where(dialog button)):hover:not(:disabled) { color: #19405e; background: #dfeef9 }
+.app .heading .badge.amber { color: #704607; background: #faebcd }
+.app .heading dialog { color: #203546 }
+
+.app .case-heading { display: block }
+.case-heading-main, .case-heading-title { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px }
+.case-heading-main { justify-content: space-between; align-items: end; gap: 14px }
+.case-heading-main > div { min-width: 0 }
+.case-heading-title h1 { font-size: clamp(25px, 4vw, 40px) }
+.app .case-heading .case-back { color: #deedf7; margin-bottom: 4px }
+.app .case-heading .case-back:hover:not(:disabled) { color: #fff; background: transparent; text-decoration: underline }
+.case-heading-title .badge { font-size: 11px; border-radius: 999px }
+.case-heading-title .case-cancelled { color: #812a35; background: #fae3e6 }
+.app .case-heading .cancel-expediente { background: #fff1f2; color: #8e2832; border-color: #ffcbd1 }
+.app .case-heading .cancel-expediente:hover:not(:disabled) { background: #ffdce1; color: #76202a }
+
+.case-heading-summary {
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 10px;
+  margin: 17px 0 0;
+  padding-top: 13px;
+  border-top: 1px solid #ffffff4d;
+}
+
+.case-heading-summary dt { color: #cfe1ee; margin-bottom: 3px }
+.case-heading-summary dd { margin: 0; font-weight: 720 }
+
+.app .case-detail .tabs { padding-bottom: 0; gap: 4px }
+.app .case-detail .tabs button { padding: 10px 11px; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0 }
+.app .case-detail .tabs .current { border-bottom-color: #2b6c97 }
+.case-information { display: grid; gap: 10px }
+.case-information-group { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: #fbfdff }
+.case-information-group dl { gap: 11px 15px; margin: 10px 0 0 }
+.case-information-group dt, .case-action-summary dt { margin-bottom: 4px; color: #526a7e; line-height: 1.4 }
+.case-information-group dd, .case-action-summary dd { margin: 0; font-weight: 630; line-height: 1.45 }
+.case-installments .line { flex-wrap: wrap; margin-top: 9px; padding-bottom: 0 }
+.case-pane .line { flex-wrap: wrap }
+.case-pane .line small { overflow-wrap: anywhere }
+.case-pane .history:last-child { border-bottom: 0 }
+.case-action-summary { grid-template-columns: minmax(0,1fr); gap: 10px; margin: 12px 0 }
+.app .action-panel { border-top: 3px solid #80a8c2 }
+
+.account-access { width: min(100% - 28px, 520px); margin: 30px auto }
+.account-access .heading { margin-bottom: 12px }
+.account-access .action-form { margin: 0; padding: 0; border: 0 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .case-pane { animation: case-pane-enter .2s ease-out }
+  .app .workspace-main button { transition: background-color .16s ease-out, border-color .16s ease-out }
+  @keyframes case-pane-enter { from { opacity: .84; transform: translateY(3px) } to { opacity: 1; transform: none } }
+}
+
+@media (max-width: 740px) {
+  .app .heading, .account-access .heading { flex-wrap: wrap; align-items: flex-start }
+  .app .stats { gap: 8px }
+  .app .stat { padding: 12px }
+  .app .case-detail .pad { padding: 13px }
+  .app .statistics-summary { grid-template-columns: repeat(auto-fit, minmax(min(150px,100%),1fr)) }
+}
+
+@media (max-width: 420px) {
+  .case-heading-summary { grid-template-columns: repeat(2, minmax(0,1fr)) }
+  .case-information-group dl { grid-template-columns: minmax(0,1fr) }
+}

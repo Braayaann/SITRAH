@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import './style.css';
 import './login.css';
 import './case-progress.css';
+import './executive.css';
 import facultyPhoto from './assets/facultad-filosofia.jpeg';
 import facultyPhotoLarge from './assets/facultad-filosofia-pantalla.webp';
 import facultyLogo from './assets/logo-facultad-filosofia.png';
@@ -21,6 +22,14 @@ const blankPart=()=>({month:'',amount:''});
 Object.assign(titles,{declaracion_simple:'Declaración jurada simple',declaracion_consanguinidad:'Declaración jurada de consanguinidad',declaracion_simple_firmada:'Declaración simple firmada',declaracion_consang_firmada:'Declaración de consanguinidad firmada'});
 const stepDocs={elaboracion:['convenio','declaracion_simple','declaracion_consanguinidad'],firma_prestador:['firma_prestador','declaracion_simple_firmada','declaracion_consang_firmada'],firma_autoridad:['firma_autoridad'],contraloria:['decreto'],boletas:['boleta','certificado_cuota','informe'],pago:['comprobante']};
 const labels={honorarium_type:'Tipo de honorario',workload:'Jornada',weekly_hours:'Horas semanales',total_hours:'Horas totales del convenio',supervisor_identifier:'RUT del supervisor',certificate_type:'Tipo de certificado',travel:'¿Considera viáticos?',travel_reason:'Detalle de viáticos',requester_phone:'Teléfono o anexo',provider_phone:'Teléfono del prestador',locality:'Comuna o ciudad',supervisor:'Supervisor responsable',service_location:'Lugar de la prestación',justification:'Objetivo o justificación',remarks:'Observaciones adicionales',public_schedule:'Jornada y horario',public_period:'Período del vínculo',lective_hours:'Horas lectivas',non_lective_hours:'Horas no lectivas',requester:'Nombre del responsable',position:'Cargo del responsable',contact:'Correo de contacto',request_date:'Fecha de solicitud',provider:'Nombre completo del prestador',identifier:'RUT o número de pasaporte',email:'Correo del prestador',address:'Domicilio del prestador',nationality:'Nacionalidad',category:'Tipo de actividad',work:'Labores a realizar / glosa',cost_center:'Centro de costo',start:'Inicio de la prestación',end:'Término de la prestación',summer_reason:'Justificación de labores en enero o febrero',amount:'Monto total bruto (CLP)',public_entity:'Institución pública',public_contract:'Calidad contractual',public_hours:'Horas semanales',public_duties:'Funciones en la institución'};
+const caseFieldGroups=[
+  ['Datos de la prestación',['category','honorarium_type','workload','weekly_hours','total_hours','start','end','service_location','work','justification']],
+  ['Responsables y contacto',['requester','position','contact','requester_phone','supervisor','supervisor_identifier','request_date']],
+  ['Datos del prestador',['identifier','nationality','email','address','locality','provider_phone']],
+  ['Financiamiento y antecedentes',['cost_center','certificate_type','travel','travel_reason','lective_hours','non_lective_hours']],
+  ['Declaraciones y observaciones',['public_entity','public_contract','public_hours','public_duties','public_schedule','public_period','summer_reason','remarks']],
+];
+const caseLongFields=new Set(['work','justification','travel_reason','remarks','public_duties','summer_reason']);
 async function api(path,method='GET',data){
   const response=await fetch('/api/'+path,{method,headers:method==='GET'?{}:{'X-CSRFToken':csrf,...(data instanceof FormData?{}:{'Content-Type':'application/json'})},body:data instanceof FormData?data:data?JSON.stringify(data):undefined});
   const result=await response.json().catch(()=>({}));
@@ -206,28 +215,68 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  const [tab,setTab]=useState('info');
  const d=c.data, at=ctx.stages.findIndex(s=>s[0]===c.stage);
  const pending=c.consultations.filter(q=>q.decision==='pending');
- return <><button className="link back" onClick={back}>← Volver a solicitudes</button><Heading title={c.number} sub={c.provider+' · '+c.unit}><div className="detail-toolbar">
- <button disabled={busy} onClick={reload}>↻ Actualizar expediente</button>
- {(c.can_cancel||c.can_recover)&&<Cancellation key={c.version} c={c} busy={busy} error={error} action={action}/>}
- </div></Heading>
- <section className="panel case-summary"><div><small>Estado</small><b className={'badge '+(c.closed_at?'green':c.returned_from?'amber':'')}>{status(c)}</b></div><div><small>Convenio</small><b>{c.agreement||'Por registrar'}</b></div><div><small>Decreto</small><b>{c.decree||'Por registrar'}</b></div><div><small>Monto bruto</small><b>{CLP(c.amount)}</b></div></section>
+ return <><header className="heading case-heading">
+   <div className="case-heading-main">
+     <div>
+       <button className="link case-back" type="button" onClick={back}>← Volver a solicitudes</button>
+       <div className="case-heading-title"><h1>{c.number}</h1>
+         <span className={'badge '+(c.cancelled_at?'case-cancelled':c.closed_at?'green':c.returned_from?'amber':'')}>{status(c)}</span>
+       </div>
+       <p>{c.provider} · {c.unit}</p>
+     </div>
+     <div className="detail-toolbar">
+       <button type="button" disabled={busy} onClick={reload}>↻ Actualizar expediente</button>
+       {(c.can_cancel||c.can_recover)&&<Cancellation key={c.version} c={c} busy={busy} error={error} action={action}/>}
+     </div>
+   </div>
+   <dl className="case-heading-summary">
+     <div><dt>Convenio</dt><dd>{c.agreement||'Por registrar'}</dd></div>
+     <div><dt>Decreto</dt><dd>{c.decree||'Por registrar'}</dd></div>
+     <div><dt>Monto bruto</dt><dd>{CLP(c.amount)}</dd></div>
+   </dl>
+ </header>
  {c.approved_at&&!c.cancelled_at&&ctx.user.role==='requirente'&&<p className="notice">Convenio aprobado el {stamp(c.approved_at)}. <button className="link" onClick={()=>setTab('docs')}>Ver decreto y documentos</button></p>}
  {c.stage==='contraloria'&&c.approval_observed&&<p className="tip">Contraloría observó el convenio. {c.events.find(e=>e.action==='Observación de Contraloría')?.note}</p>}
  {c.cancelled_at&&<p className="tip">Cancelado el {stamp(c.cancelled_at)}. {c.events.find(e=>e.action==='Expediente cancelado')?.note}</p>}
  <CaseProgress ctx={ctx} c={c} at={at} pendingCount={pending.length}/>
- <div className="detail-layout"><section className="panel"><div className="tabs">{[['info','Información'],['docs','Documentos'],['consultas','Consultas'],...(c.events.length?[['history','Historial']]:[])].map(([k,v])=><button className={tab===k?'current':''} key={k} onClick={()=>setTab(k)}>{v}</button>)}</div><div className="pad">
- {tab==='info'&&<><h2>Datos de la prestación</h2><dl>{['category','honorarium_type','workload','weekly_hours','total_hours','supervisor_identifier','certificate_type','travel','travel_reason','start','end','work','cost_center','requester','position','contact','request_date','identifier','nationality','email','address','locality','provider_phone','requester_phone','lective_hours','non_lective_hours','supervisor','service_location','justification','public_entity','public_contract','public_hours','public_duties','public_schedule','public_period','summer_reason','remarks'].filter(k=>d[k]!=null&&d[k]!=='').map(k=><div key={k}><dt>{labels[k]}</dt><dd>{d[k]}</dd></div>)}</dl>{c.installments.length>0&&<><h3>Cuotas</h3>{c.installments.map(i=><div className="line" key={i.id}><span>{i.month}</span><strong>{CLP(i.amount)}</strong><span className={'badge '+(i.paid_on?'green':'')}>{i.paid_on?'Pagada · '+i.paid_on:'Pendiente'}</span></div>)}</>}</>}
+ <div className="detail-layout"><section className="panel case-detail"><div className="tabs" role="group" aria-label="Secciones del expediente">{[['info','Información'],['docs','Documentos'],['consultas','Consultas'],...(c.events.length?[['history','Historial']]:[])].map(([k,v])=><button type="button" aria-pressed={tab===k} className={tab===k?'current':''} key={k} onClick={()=>setTab(k)}>{v}</button>)}</div><div className="pad case-pane" key={tab}>
+ {tab==='info'&&<CaseInformation data={d} installments={c.installments}/>}
  {tab==='docs'&&<><h2>Documentos del expediente</h2>{c.can_download_bundle&&<p><a href={'/api/cases/'+c.id+'/bundle/'}>Descargar todos los antecedentes (ZIP) ↓</a></p>}{!c.documents.length&&<p className="muted">Todavía no hay documentos disponibles para este perfil.</p>}{c.documents.map(f=><div className="line" key={f.id}><div><strong>{titles[f.kind]}</strong><small>{f.name} · {stamp(f.created_at)}{f.installment_id?' · '+c.installments.find(i=>i.id===f.installment_id)?.month:''}</small></div><a href={'/api/documents/'+f.id+'/'}>Descargar PDF ↓</a></div>)}</>}
  {tab==='consultas'&&<><h2>Consultas académicas</h2>{!c.consultations.length&&<p className="muted">Todavía no hay consultas registradas.</p>}{c.consultations.map(q=><article className="history" key={q.id}><div><strong>{ctx.specialties[q.specialty]||q.specialty}</strong> <span className="badge">{({pending:'Pendiente',approved:'Visto bueno',observed:'Con observaciones',cancelled:'Cancelada'})[q.decision]}</span></div><small>{stamp(q.created_at)}</small><p>{q.question}</p>{q.answer&&<p className="tip">{q.answer}</p>}</article>)}</>}
  {tab==='history'&&<><h2>Historial de acciones</h2>{c.events.map((e,i)=><article className="history" key={i}><strong>{e.action}</strong><small>{e.actor} · {stamp(e.created_at)}</small>{e.origin!==e.destination&&<p>{nameOf(ctx,e.origin)} → {nameOf(ctx,e.destination)}</p>}{e.note&&<p>{e.note}</p>}</article>)}</>}
  </div></section><div className="detail-actions"><section className="panel pad action-panel"><h2>Acciones de la etapa</h2>
- {c.pending&&['firma_autoridad','contraloria'].includes(c.stage)&&c.approval_configured===false&&!c.approval_route&&<p className="tip">La clasificación está pendiente de configuración institucional.</p>}{c.analyst&&<p className="tip">Analista: <strong>{c.analyst}</strong></p>}{c.pending&&c.stage==="elaboracion"&&!c.analyst&&<p><button disabled={busy} onClick={()=>action({action:"claim"})}>Tomar expediente</button></p>}<p className="muted">{ctx.roles[ctx.stages[at]?.[2]]||'Expediente finalizado'}</p>
+ <dl className="case-action-summary">
+   <div><dt>Unidad a cargo</dt><dd>{c.closed_at?'Expediente finalizado':ctx.roles[ctx.stages[at]?.[2]]||'Sin asignar'}</dd></div>
+   {c.analyst&&<div><dt>Analista asignado</dt><dd>{c.analyst}</dd></div>}
+   {c.active_installment&&<div><dt>Cuota en trámite</dt><dd>{c.installments.find(i=>i.id===c.active_installment)?.month||'Por registrar'}</dd></div>}
+ </dl>
+ {c.pending&&['firma_autoridad','contraloria'].includes(c.stage)&&c.approval_configured===false&&!c.approval_route&&<p className="tip">La clasificación está pendiente de configuración institucional.</p>}
+ {c.pending&&c.stage==='elaboracion'&&!c.analyst&&<p><button disabled={busy} onClick={()=>action({action:'claim'})}>Tomar expediente</button></p>}
  {c.stage==='boletas'&&c.decree&&<p className="tip">Usa el decreto <strong>{c.decree}</strong> como referencia de la boleta.</p>}
  {c.payment_return_note&&<p className="tip">{c.payment_return_note}</p>}
- {c.active_installment&&<p>Cuota en trámite <strong>{c.installments.find(i=>i.id===c.active_installment)?.month}</strong></p>}
  {c.pending&&c.stage==='presupuesto'&&c.category===teaching&&<FinancePanel key={'finance:'+c.version} c={c} busy={busy} action={action}/>}
  {c.pending?<Actions key={c.stage==='elaboracion'?c.stage:'actions:'+c.version} ctx={ctx} c={c} busy={busy} correct={correct} action={action} upload={upload}/>:<p className="tip">Este expediente no requiere una acción de tu perfil.</p>}</section>{c.can_upload_bank&&<BankDocument key={'signed-bank:'+c.version} c={c} busy={busy} upload={upload}/>} {c.bank!==null&&<BankPanel key={'bank:'+c.version} c={c} busy={busy} action={action}/>}</div></div></>
 }
+function CaseInformation({data,installments}){
+  return <div className="case-information">
+    {caseFieldGroups.map(([heading,keys])=>{
+      const fields=keys.filter(key=>data[key]!=null&&data[key]!=='');
+      return fields.length>0&&<section key={heading} className="case-information-group">
+        <h2>{heading}</h2>
+        <dl>{fields.map(key=><div key={key} className={caseLongFields.has(key)?'wide':undefined}>
+          <dt>{labels[key]}</dt><dd>{data[key]}</dd>
+        </div>)}</dl>
+      </section>;
+    })}
+    {installments.length>0&&<section className="case-information-group case-installments">
+      <h2>Cuotas</h2>
+      {installments.map(i=><div className="line" key={i.id}><span>{i.month}</span><strong>{CLP(i.amount)}</strong>
+        <span className={'badge '+(i.paid_on?'green':'')}>{i.paid_on?'Pagada · '+i.paid_on:'Pendiente'}</span>
+      </div>)}
+    </section>}
+  </div>;
+}
+
 function Cancellation({c,busy,error,action}){
  const [note,setNote]=useState(''),[attempted,setAttempted]=useState(false);
  const dialog=useRef(null);

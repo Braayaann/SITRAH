@@ -69,9 +69,10 @@ export function TemporaryPassword({api,onChanged,onExit}) {
     }catch(err){setError(err.message)}finally{setBusy(false)}
   }
 
-  return <main className="loading"><section className="panel pad">
-    <h1>Cambiar contraseña temporal</h1>
-    <p>Elige una contraseña personal para entrar a SITRAH.</p>
+  return <main className="account-access">
+    <header className="heading"><div><h1>Cambiar contraseña temporal</h1>
+      <p>Elige una contraseña personal para entrar a SITRAH.</p></div></header>
+    <section className="panel pad" aria-label="Cambiar contraseña">
     <form className="action-form" onSubmit={submit}>
       <label className="field">Contraseña temporal<input name="current_password" type="password" autoComplete="current-password" required/></label>
       <label className="field">Nueva contraseña<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/></label>
@@ -152,7 +153,7 @@ export default function UserManagement({api,roles,stamp}) {
   ].filter(Boolean).join(' · ');
 
   return <>
-    <div className="heading"><h1>Gestión de usuarios</h1>
+    <div className="heading"><div><h1>Gestión de usuarios</h1><p>Administra las cuentas, los perfiles y las unidades.</p></div>
       {data&&<button className="primary" aria-haspopup="dialog" disabled={busy} onClick={()=>{setError('');setSelection('new')}}>Crear cuenta</button>}
     </div>
     {!creating&&error&&<p className="error" role="alert">{error}</p>}
