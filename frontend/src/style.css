@@ -32,3 +32,12 @@
 .account-dialog::backdrop { background:rgb(20 46 70 / .55) }
 .account-dialog h2 { margin:0 0 10px }
 .account-dialog .action-form { border-top:0; margin:0; padding-top:0 }
+
+.statistics-time-chart { display:grid; gap:10px; margin:16px 0 20px }
+.statistics-time-chart h3, .statistics-time-list { margin:0 }
+.statistics-time-chart .field { width:min(230px,100%) }
+.statistics-time-list { list-style:none; padding:0; display:grid; gap:10px }
+.statistics-time-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(56px,1.5fr) 7ch; align-items:center; gap:10px }
+.statistics-time-row strong { text-align:right; font-variant-numeric:tabular-nums }
+.statistics-time-row .statistic-bar { min-width:0; max-width:none; height:10px }
+.statistics-time-axis { display:flex; justify-content:space-between; color:var(--muted); font-variant-numeric:tabular-nums }

@@ -25,10 +25,42 @@ function Backlog({rows,label,stamp,historical}) {
   </section>;
 }
 
-function Durations({data,label}) {
+function TimeByStage({stages,label,measure,onMeasure}) {
+  const measured=stages.filter(row=>row.count>0);
+  if(measured.length===0)return <p className="muted">Sin tiempos por etapa registrados en el año seleccionado.</p>;
+
+  const largest=Math.max(1,...measured.map(row=>row.p90_days));
+  const scale=Math.ceil(largest/2)*2;
+  return <figure className="statistics-time-chart" aria-labelledby="statistics-time-title">
+    <h3 id="statistics-time-title">Días por etapa</h3>
+    <label className="field">Medida de tiempo
+      <select value={measure} aria-controls="statistics-time-values"
+        onChange={event=>onMeasure(event.target.value)}>
+        <option value="median_days">Mediana</option>
+        <option value="p90_days">Plazo del 90 %</option>
+      </select>
+    </label>
+    <ul className="statistics-time-list" id="statistics-time-values" aria-label="Días transcurridos por etapa">
+      {measured.map(row=><li className="statistics-time-row" key={row.stage}>
+        <span>{label(row.stage)}</span>
+        <div className="statistic-bar" aria-hidden="true">
+          <div style={{width:(row[measure]/scale*100)+'%'}}/>
+        </div>
+        <strong>{number(row[measure])} días</strong>
+      </li>)}
+    </ul>
+    <div className="statistics-time-row" aria-hidden="true">
+      <span/>
+      <div className="statistics-time-axis"><span>0</span><span>{number(scale/2)}</span><span>{number(scale)}</span></div>
+    </div>
+  </figure>;
+}
+
+function Durations({data,label,measure,onMeasure}) {
   return <section className="panel pad">
     <h2>Tiempos de tramitación</h2>
     <p className="muted">Días transcurridos. La mediana indica en cuántos días terminó la mitad de los pasos de una etapa. El plazo del 90 % indica en cuántos días terminó al menos el 90 % de esos pasos.</p>
+    <TimeByStage stages={data.stages} label={label} measure={measure} onMeasure={onMeasure}/>
     <div className="table-wrap"><table>
       <thead><tr><th scope="col">Etapa</th><th scope="col">Salidas de la etapa</th><th scope="col">Mediana</th><th scope="col">Plazo del 90 %</th></tr></thead>
       <tbody>{data.stages.map(row=><tr key={row.stage}>
@@ -74,6 +106,7 @@ function Returns({data,label}) {
 
 export default function StatisticsDashboard({api,stages,stamp}) {
   const [year,setYear]=useState(''),[refresh,setRefresh]=useState(0);
+  const [measure,setMeasure]=useState('median_days');
   const [result,setResult]=useState({data:null,error:'',loading:true});
   useEffect(()=>{
     let current=true;
@@ -121,7 +154,7 @@ export default function StatisticsDashboard({api,stages,stamp}) {
           <small>{number(data.returns.cases)} expedientes</small></div>
       </div>
       <Backlog rows={data.backlog} label={label} stamp={stamp} historical={historical}/>
-      <Durations data={data.durations} label={label}/>
+      <Durations data={data.durations} label={label} measure={measure} onMeasure={setMeasure}/>
       <Returns data={data.returns} label={label}/>
     </>}
   </div>;

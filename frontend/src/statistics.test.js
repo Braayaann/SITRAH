@@ -26,7 +26,7 @@ test('statistics shows all three measures and reloads for the selected year', as
   const {code}=await transformWithEsbuild(source,'StatisticsDashboard.jsx',{jsx:'transform'});
   const Dashboard=new Function('React','useState','useEffect',code+'\nreturn StatisticsDashboard;')(React,useState,useEffect);
   const answers=[];
-  const stats={count:1,median_days:4,p90_days:4};
+  const stats={count:1,median_days:4,p90_days:10};
   const api=async path=>{
     answers.push(path);
     return {
@@ -46,12 +46,27 @@ test('statistics shows all three measures and reloads for the selected year', as
   for(const text of ['Pendientes por etapa','Tiempos de tramitación','Devoluciones por etapa y motivo','Plazo del 90 %','Revisar glosa']){
     assert.ok(document.body.textContent.includes(text));
   }
-  const select=document.querySelector('select');
+  const figure=document.querySelector('.statistics-time-chart');
+  const measure=figure.querySelector('select');
+  const bars=figure.querySelectorAll('.statistics-time-list li .statistic-bar > div');
+  assert.equal(bars.length,1);
+  assert.equal(measure.value,'median_days');
+  assert.match(figure.querySelector('li').textContent,/4 días/);
+  assert.equal(bars[0].style.width,'40%');
+  await act(async()=>{
+    measure.value='p90_days';
+    measure.dispatchEvent(new window.Event('change',{bubbles:true}));
+  });
+  assert.match(figure.querySelector('li').textContent,/10 días/);
+  assert.equal(bars[0].style.width,'100%');
+
+  const select=document.querySelector('.statistics-controls select');
   await act(async()=>{
     assert.equal(select.value,'2026');
     select.value='2025';
     select.dispatchEvent(new window.Event('change',{bubbles:true}));
   });
   assert.match(document.body.textContent,/Pendientes al cierre del año/);
+  assert.equal(document.querySelector('.statistics-time-chart select').value,'p90_days');
   assert.deepEqual(answers,['manage/statistics/','manage/statistics/?year=2025']);
 });
