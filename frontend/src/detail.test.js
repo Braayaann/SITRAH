@@ -94,7 +94,7 @@ test('budget updates keep one calculation form and remove it when the stage ends
   assert.equal(buttons('Guardar datos bancarios').length, 1);
 });
 
-test('elaboration shades prepared documents and submits all selected PDFs with one action', async t => {
+test('elaboration removes a prepared PDF immediately and sends the final selection once', async t => {
   const render = await detailHarness(t);
   const ctx = {
     user: {role: 'personas'}, specialties: {}, roles: {personas: 'Gestión de Personas'},
@@ -126,9 +126,15 @@ test('elaboration shades prepared documents and submits all selected PDFs with o
   assert.ok(input.closest('.elaboration-file').querySelector('[role="alert"]'));
   await selectFile(file);
   assert.match(document.body.textContent,/3 de 3/);
-  assert.match(input.closest('.elaboration-file.ready').textContent,/Listo para guardar/);
-  assert.equal(complete().disabled,false);
+  const row=input.closest('.elaboration-file.ready');
+  assert.match(row.textContent,/Listo para guardar/);
+  await act(async()=>row.querySelector('.quitar-pdf').click());
+  assert.match(document.body.textContent,/2 de 3/);
+  assert.match(row.textContent,/Adjuntar PDF/);
+  assert.doesNotMatch(row.textContent,/declaracion.pdf/);
+  assert.equal(document.querySelectorAll('[role="alert"], dialog[open]').length,0);
   assert.deepEqual(sent,[]);
+  await selectFile(file);
 
   const agreement=complete().form.querySelector('input[maxlength="80"]');
   await act(async()=>{
@@ -138,8 +144,42 @@ test('elaboration shades prepared documents and submits all selected PDFs with o
     Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(note,'Legajo listo');
     note.dispatchEvent(new window.Event('input',{bubbles:true}));
   });
+  assert.equal(complete().disabled,false);
   await act(async()=>complete().click());
   assert.equal(sent.length,1);
   assert.equal(sent[0].get('declaracion_consanguinidad').name,'declaracion.pdf');
   assert.deepEqual(JSON.parse(sent[0].get('data')),{version:1,agreement:'C-001',note:'Legajo listo'});
+});
+
+test('cancellation shows a warning and requires a reason before confirmation', async t => {
+  const render=await detailHarness(t);
+  // jsdom does not implement native modal methods.
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  window.HTMLDialogElement.prototype.close=function(){this.open=false;};
+  const ctx={user:{role:'personas'},specialties:{},roles:{personas:'Gestión de Personas'},
+    stages:[['documental','Revisión documental','secretaria_dea']]};
+  const c={id:9,number:'CH/0009/2026',provider:'Ejemplo',unit:'Unidad',stage:'documental',
+    version:1,pending:false,bank:null,can_cancel:true,data:{},consultations:[],installments:[],documents:[],events:[]};
+  const sent=[];
+  await render(ctx,c,false,data=>{sent.push(data);return true;});
+  await act(async()=>document.querySelector('.cancel-expediente').click());
+  const dialog=document.querySelector('dialog[open]');
+  const confirm=dialog.querySelector('button[type="submit"], .confirmar-cancelacion');
+  const field=dialog.querySelector('textarea');
+  assert.match(dialog.textContent,/La solicitud quedará cancelada y saldrá de la bandeja activa/);
+  assert.equal(confirm.disabled,true);
+  async function fill(value){
+    await act(async()=>{
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(field,value);
+      field.dispatchEvent(new window.Event('input',{bubbles:true}));
+    });
+  }
+  await fill('   ');
+  assert.equal(confirm.disabled,true);
+  assert.deepEqual(sent,[]);
+  await fill(' Solicitud duplicada ');
+  assert.equal(confirm.disabled,false);
+  await act(async()=>confirm.click());
+  assert.deepEqual(sent,[{action:'cancel',note:'Solicitud duplicada',confirmed:true}]);
+  assert.equal(dialog.open,false);
 });

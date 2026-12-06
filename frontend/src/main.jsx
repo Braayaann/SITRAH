@@ -63,7 +63,7 @@ function App(){
  {page==='estadisticas'&&ctx.user.can_manage_users&&<StatisticsDashboard api={api} stages={ctx.stages} stamp={stamp}/>}
  {page==='formularios'&&<Templates templates={ctx.templates||[]}/>}
  {['nueva','corregir'].includes(page)&&<Wizard key={page} ctx={ctx} item={page==='corregir'?item:null} busy={busy} submit={(data)=>mutate(page==='corregir'?'cases/'+item.id+'/correct/':'cases/',data,page==='corregir'?'Corrección enviada a la revisión correspondiente.':'Solicitud registrada y enviada a Secretaría DEA.')} cancel={()=>item?open(item.id):go('solicitudes')}/>}
- {page==='detalle'&&item&&<Detail key={item.id} ctx={ctx} c={item} busy={busy} back={()=>go('solicitudes')} reload={()=>open(item.id)} correct={()=>{setPage('corregir');setError('');setNotice('')}} action={(data)=>data instanceof FormData?mutate('cases/'+item.id+'/elaboration/',data,'Elaboración guardada. Los PDF están en Documentos.'):mutate('cases/'+item.id+'/action/',{version:item.version,...data},'Acción registrada.')} upload={(fd)=>{fd.set('version',item.version);return mutate('cases/'+item.id+'/documents/',fd,'Documento guardado.')}}/>}
+ {page==='detalle'&&item&&<Detail key={item.id} ctx={ctx} c={item} busy={busy} error={error} back={()=>go('solicitudes')} reload={()=>open(item.id)} correct={()=>{setPage('corregir');setError('');setNotice('')}} action={(data)=>data instanceof FormData?mutate('cases/'+item.id+'/elaboration/',data,'Elaboración guardada. Los PDF están en Documentos.'):mutate('cases/'+item.id+'/action/',{version:item.version,...data},'Acción registrada.')} upload={(fd)=>{fd.set('version',item.version);return mutate('cases/'+item.id+'/documents/',fd,'Documento guardado.')}}/>}
  <footer>SITRAH <span>Facultad de Filosofía y Humanidades · Universidad de Chile</span></footer></main></div></div>
 }
 function Heading({title,sub,children}){return <div className="heading"><div><span className="eyebrow">CONVENIOS A HONORARIOS</span><h1>{title}</h1><p>{sub}</p></div><div>{children}</div></div>}
@@ -99,11 +99,14 @@ function FinancePanel({c,busy,action}){
  const [data,setData]=useState({...c.data,installments:c.installments.length?c.installments:[blankPart()]});
  return <form className="action-form" onSubmit={e=>{e.preventDefault();action({action:'finance',cost_center:data.cost_center,amount:Number(data.amount),installments:data.installments.map(i=>({month:i.month,amount:Number(i.amount)}))})}}><h3>Cálculo docente</h3><Field label="Centro de costo"><input required value={data.cost_center||''} onChange={e=>setData(d=>({...d,cost_center:e.target.value}))}/></Field><p className="tip">Registra el cálculo interno y las cuotas. Después podrás visar el presupuesto.</p><FinanceFields data={data} change={(k,v)=>setData(d=>({...d,[k]:v}))}/><button disabled={busy}>Guardar cálculo docente</button></form>
 }
-function Detail({ctx,c,busy,back,reload,correct,action,upload}){
+function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  const [tab,setTab]=useState('info');
  const d=c.data, at=ctx.stages.findIndex(s=>s[0]===c.stage);
  const pending=c.consultations.filter(q=>q.decision==='pending');
- return <><button className="link back" onClick={back}>← Volver a solicitudes</button><Heading title={c.number} sub={c.provider+' · '+c.unit}><button onClick={reload}>↻ Actualizar expediente</button></Heading>
+ return <><button className="link back" onClick={back}>← Volver a solicitudes</button><Heading title={c.number} sub={c.provider+' · '+c.unit}><div className="detail-toolbar">
+ <button disabled={busy} onClick={reload}>↻ Actualizar expediente</button>
+ {(c.can_cancel||c.can_recover)&&<Cancellation key={c.version} c={c} busy={busy} error={error} action={action}/>}
+ </div></Heading>
  <section className="panel case-summary"><div><small>Estado</small><b className={'badge '+(c.closed_at?'green':c.returned_from?'amber':'')}>{status(c)}</b></div><div><small>Convenio</small><b>{c.agreement||'Por registrar'}</b></div><div><small>Decreto</small><b>{c.decree||'Por registrar'}</b></div><div><small>Monto bruto</small><b>{CLP(c.amount)}</b></div></section>
  {c.approved_at&&!c.cancelled_at&&ctx.user.role==='requirente'&&<p className="notice">Convenio aprobado el {stamp(c.approved_at)}. <button className="link" onClick={()=>setTab('docs')}>Ver decreto y documentos</button></p>}
  {c.stage==='contraloria'&&c.approval_observed&&<p className="tip">Contraloría observó el convenio. {c.events.find(e=>e.action==='Observación de Contraloría')?.note}</p>}
@@ -115,7 +118,6 @@ function Detail({ctx,c,busy,back,reload,correct,action,upload}){
  {tab==='consultas'&&<><h2>Consultas académicas</h2>{!c.consultations.length&&<p className="muted">Todavía no hay consultas registradas.</p>}{c.consultations.map(q=><article className="history" key={q.id}><div><strong>{ctx.specialties[q.specialty]||q.specialty}</strong> <span className="badge">{({pending:'Pendiente',approved:'Visto bueno',observed:'Con observaciones',cancelled:'Cancelada'})[q.decision]}</span></div><small>{stamp(q.created_at)}</small><p>{q.question}</p>{q.answer&&<p className="tip">{q.answer}</p>}</article>)}</>}
  {tab==='history'&&<><h2>Historial de acciones</h2>{c.events.map((e,i)=><article className="history" key={i}><strong>{e.action}</strong><small>{e.actor} · {stamp(e.created_at)}</small>{e.origin!==e.destination&&<p>{nameOf(ctx,e.origin)} → {nameOf(ctx,e.destination)}</p>}{e.note&&<p>{e.note}</p>}</article>)}</>}
  </div></section><div className="detail-actions"><section className="panel pad action-panel"><h2>Acciones de la etapa</h2>
- {(c.can_cancel||c.can_recover)&&<Cancellation key={c.version} c={c} busy={busy} action={action}/>}
  {c.pending&&['firma_autoridad','contraloria'].includes(c.stage)&&c.approval_configured===false&&!c.approval_route&&<p className="tip">La clasificación está pendiente de configuración institucional.</p>}{c.analyst&&<p className="tip">Analista: <strong>{c.analyst}</strong></p>}{c.pending&&c.stage==="elaboracion"&&!c.analyst&&<p><button disabled={busy} onClick={()=>action({action:"claim"})}>Tomar expediente</button></p>}<p className="muted">{ctx.roles[ctx.stages[at]?.[2]]||'Expediente finalizado'}</p>
  {c.stage==='boletas'&&c.decree&&<p className="tip">Usa el decreto <strong>{c.decree}</strong> como referencia de la boleta.</p>}
  {c.payment_return_note&&<p className="tip">{c.payment_return_note}</p>}
@@ -123,18 +125,49 @@ function Detail({ctx,c,busy,back,reload,correct,action,upload}){
  {c.pending&&c.stage==='presupuesto'&&c.category===teaching&&<FinancePanel key={'finance:'+c.version} c={c} busy={busy} action={action}/>}
  {c.pending?<Actions key={c.stage==='elaboracion'?c.stage:'actions:'+c.version} ctx={ctx} c={c} busy={busy} correct={correct} action={action} upload={upload}/>:<p className="tip">Este expediente no requiere una acción de tu perfil.</p>}</section>{c.can_upload_bank&&<BankDocument key={'signed-bank:'+c.version} c={c} busy={busy} upload={upload}/>} {c.bank!==null&&<BankPanel key={'bank:'+c.version} c={c} busy={busy} action={action}/>}</div></div></>
 }
-function Cancellation({c,busy,action}){
- const [note,setNote]=useState('');
- const verb=c.can_recover?'Recuperar':'Cancelar';
- function submit(e){
-  e.preventDefault();
-  if(c.can_recover||window.confirm('¿Confirmas la cancelación de '+c.number+'?')){
-   action({action:c.can_recover?'recover':'cancel',note,confirmed:true});
-  }
+function Cancellation({c,busy,error,action}){
+ const [note,setNote]=useState(''),[attempted,setAttempted]=useState(false);
+ const dialog=useRef(null);
+ const recovering=c.can_recover;
+ const verb=recovering?'Recuperar':'Cancelar';
+
+ function open(){
+   setNote('');
+   setAttempted(false);
+   dialog.current.showModal();
+   dialog.current.querySelector('textarea').focus();
  }
- return <details><summary>{verb} expediente</summary><form className="action-form" onSubmit={submit}>
- <Field label="Motivo obligatorio"><textarea required maxLength="2000" rows="2" value={note} onChange={e=>setNote(e.target.value)}/></Field>
- <button disabled={busy}>{verb} expediente</button></form></details>;
+
+ async function submit(event){
+   event.preventDefault();
+   if(busy||!note.trim())return;
+   setAttempted(true);
+   if(await action({action:recovering?'recover':'cancel',note:note.trim(),confirmed:true})){
+     dialog.current?.close();
+   }
+ }
+
+ return <>
+ <button className={recovering?undefined:'cancel-expediente'} aria-haspopup="dialog" disabled={busy} onClick={open}>
+   {verb} expediente
+ </button>
+ <dialog className="account-dialog case-dialog" ref={dialog} aria-labelledby="case-dialog-title"
+   aria-describedby="case-dialog-description" onCancel={event=>{if(busy)event.preventDefault()}}>
+ <h2 id="case-dialog-title">{recovering?'¿Recuperar esta solicitud?':'¿Cancelar esta solicitud?'}</h2>
+ <p id="case-dialog-description" className={recovering?'tip':'case-warning'}>{recovering?
+   'La solicitud volverá a la bandeja de la etapa en que estaba.':
+   'La solicitud quedará cancelada y saldrá de la bandeja activa.'}</p>
+ <form className="action-form" onSubmit={submit}>
+ <Field label={recovering?'Motivo de recuperación (obligatorio)':'Motivo de cancelación (obligatorio)'}>
+   <textarea required maxLength="2000" rows="3" value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/>
+ </Field>
+ {attempted&&<ErrorBox message={error}/>}
+ <div className="form-actions">
+   <button type="button" disabled={busy} onClick={()=>dialog.current.close()}>Volver</button>
+   <button className={recovering?'primary':'confirmar-cancelacion'} disabled={busy||!note.trim()}>
+     {busy?'Guardando…':recovering?'Confirmar recuperación':'Confirmar cancelación'}
+   </button>
+ </div></form></dialog></>;
 }
 
 function BankDocument({c,busy,upload}){
@@ -152,20 +185,29 @@ function Elaboration({c,busy,action}){
  const [agreement,setAgreement]=useState(c.agreement||'');
  const [note,setNote]=useState('');
  const [files,setFiles]=useState({});
- const included=kinds.filter(kind=>!files[kind]?.error&&(saved.has(kind)||files[kind]?.file));
+ const inputs=useRef({});
+ const missing=kinds.filter(kind=>files[kind]?.error||!(saved.has(kind)||files[kind]?.file));
+ const ready=!missing.length&&Boolean(agreement.trim());
 
  function choose(kind,input){
    const file=input.files[0];
-   if(file&&(!/\.pdf$/i.test(file.name)||file.size<5||file.size>8*1024*1024)){
-     setFiles(current=>({...current,[kind]:{error:'Selecciona un PDF de hasta 8 MB.'}}));
-     return;
-   }
-   setFiles(current=>({...current,[kind]:{file}}));
+   if(!file)return;
+   input.value='';
+   const invalid=!/\.pdf$/i.test(file.name)||file.size<5||file.size>8*1024*1024;
+   setFiles(current=>({...current,[kind]:invalid?{error:'Selecciona un PDF de hasta 8 MB.'}:{file}}));
+ }
+
+ function remove(kind){
+   setFiles(current=>{
+     const next={...current};
+     delete next[kind];
+     return next;
+   });
  }
 
  function submit(event){
    event.preventDefault();
-   if(busy||included.length!==kinds.length)return;
+   if(busy||!ready)return;
    const data=new FormData();
    data.set('data',JSON.stringify({version:c.version,agreement,note}));
    for(const kind of kinds){
@@ -175,23 +217,42 @@ function Elaboration({c,busy,action}){
  }
 
  return <form className="action-form" onSubmit={submit}>
- <h3>Documentos obligatorios · {included.length} de {kinds.length}</h3>
+ <h3>Documentos obligatorios · {kinds.length-missing.length} de {kinds.length}</h3>
  <p className="muted">Los PDF seleccionados se guardarán al completar la elaboración.</p>
+ <ul className="elaboration-files">
  {kinds.map(kind=>{
    const {file,error}=files[kind]||{};
-   const available=!error&&(file||saved.has(kind));
-   return <div className={'elaboration-file'+(available?' ready':'')} key={kind}>
-     <label className="field">{titles[kind]}
-       <input type="file" name={kind} accept="application/pdf,.pdf" disabled={busy}
-         onChange={e=>choose(kind,e.currentTarget)}/>
-     </label>
-     <small role="status">{file?'✓ Listo para guardar · '+file.name:saved.has(kind)?'✓ PDF guardado':'Pendiente'}</small>
-     {error&&<p className="error" role="alert">{error}</p>}
-   </div>;
+   const stored=saved.has(kind)&&c.documents.find(doc=>doc.kind===kind);
+   const filename=file?.name||stored?.name;
+   const available=!error&&(Boolean(file)||saved.has(kind));
+   return <li className={'elaboration-file'+(available?' ready':'')} key={kind}>
+     <span className="elaboration-mark" aria-hidden="true">{available?'✓':'PDF'}</span>
+     <div className="elaboration-file-info">
+       <strong>{titles[kind]}</strong>
+       {filename&&<small>{filename}</small>}
+       <small className="elaboration-status">{file?'Listo para guardar':saved.has(kind)?'PDF guardado':'Pendiente'}</small>
+       {error&&<p className="error" role="alert">{error}</p>}
+     </div>
+     <div className="elaboration-file-actions">
+       <input type="file" name={kind} ref={node=>{inputs.current[kind]=node}} accept="application/pdf,.pdf" hidden
+         onChange={event=>choose(kind,event.currentTarget)}/>
+       {file
+         ? <button type="button" className="link quitar-pdf" disabled={busy} aria-label={'Quitar PDF de '+titles[kind]}
+             onClick={()=>remove(kind)}>Quitar PDF</button>
+         : <button type="button" className="link" disabled={busy} aria-label={(saved.has(kind)?'Cambiar PDF de ':'Adjuntar PDF de ')+titles[kind]}
+             onClick={()=>inputs.current[kind].click()}>{saved.has(kind)?'Cambiar PDF':'Adjuntar PDF'}</button>}
+       {error&&saved.has(kind)&&<button type="button" className="link" disabled={busy} onClick={()=>remove(kind)}>Conservar PDF</button>}
+     </div>
+   </li>;
  })}
- <Field label="Número de convenio"><input required maxLength="80" value={agreement} disabled={busy} onChange={e=>setAgreement(e.target.value)}/></Field>
- <Field label="Observación"><textarea maxLength="2000" rows="2" value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/></Field>
- <button className="primary" disabled={busy||included.length!==kinds.length}>{busy?'Guardando…':'Completar elaboración'}</button>
+ </ul>
+ <Field label="Número de convenio (obligatorio)"><input required maxLength="80" value={agreement} disabled={busy} onChange={e=>setAgreement(e.target.value)}/></Field>
+ <Field label="Observación (opcional)"><textarea maxLength="2000" rows="2" value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/></Field>
+ {!ready&&<p className="muted">{[
+   missing.length?'Falta adjuntar: '+missing.map(kind=>titles[kind]).join(', ')+'.':'',
+   !agreement.trim()?'Ingresa el número de convenio.':'',
+ ].filter(Boolean).join(' ')}</p>}
+ <button className="primary" disabled={busy||!ready}>{busy?'Guardando…':'Completar elaboración'}</button>
  </form>;
 }
 
