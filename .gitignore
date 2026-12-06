@@ -6,3 +6,5 @@ media/
 .venv/
 node_modules/
 dist/
+
+/plantillas/

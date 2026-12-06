@@ -7,7 +7,7 @@ STAGES = [
     ("elaboracion", "Elaboración del convenio", "personas"),
     ("firma_prestador", "Firma del prestador", "requirente"),
     ("firma_autoridad", "Firma de autoridad", "personas"),
-    ("contraloria", "Contraloría", "personas"),
+    ("contraloria", "Aprobación interna o Contraloría", "personas"),
     ("boletas", "Boleta e informe de servicios", "requirente"),
     ("contabilidad", "Revisión de Contabilidad", "contabilidad"),
     ("pago", "Pago y cierre", "contabilidad"),
@@ -19,12 +19,12 @@ ROLES = {
     "contabilidad": "Contabilidad", **SPECIALTIES,
 }
 REVIEW = {"documental", "presupuesto", "academica", "decanato", "contabilidad"}
-INITIAL_DOCS = {"memo": "Memo o respaldo de la unidad", "identidad": "Identificación", "cv": "Currículum", "titulo": "Título, grado o respaldo de experticia"}
+INITIAL_DOCS = {"memo": "Memo o respaldo de la unidad", "identidad": "Identificación", "cv": "Currículum", "titulo": "Título, grado, alumno regular o afín", "experticia": "Certificado de experticia"}
 STAGE_DOCS = {
     "elaboracion": {"convenio": "Convenio elaborado", "declaracion_simple":"Declaración jurada simple", "declaracion_consanguinidad":"Declaración jurada de consanguinidad"},
     "firma_prestador": {"firma_prestador": "Convenio firmado por el prestador", "declaracion_simple_firmada":"Declaración simple firmada", "declaracion_consang_firmada":"Declaración de consanguinidad firmada"},
     "firma_autoridad": {"firma_autoridad": "Convenio firmado por la autoridad"},
     "contraloria": {"decreto": "Decreto tramitado"},
-    "boletas": {"boleta": "Boleta", "informe": "Informe de prestación"},
+    "boletas": {"boleta": "Boleta de honorarios", "certificado_cuota": "Certificado de boleta", "informe": "Informe final de labores"},
     "pago": {"comprobante": "Comprobante de pago"},
 }

@@ -13,7 +13,7 @@ class Invalid(Exception):
 
 TEACHING = "Docencia por jerarquía"
 COURSE = "Docencia por curso o diplomado"
-CERTIFICATES = ("Título profesional", "Grado académico", "Alumno regular", "Experticia", "Otro certificado afín")
+CERTIFICATES = ("Título profesional", "Grado académico", "Alumno regular", "Otro certificado afín")
 TEACHING_HOURS = ("lective_hours", "non_lective_hours")
 BANK_FIELDS = {"bank_name":"banco", "account_type":"tipo de cuenta", "account_number":"número de cuenta", "holder":"titular de la cuenta"}
 
@@ -182,7 +182,7 @@ def check_file(file):
 
 def intake_files(request, payload, existing=()):
     required = required_docs(payload)
-    allowed = set(INITIAL_DOCS) | {"permiso","declaracion","otros"}
+    allowed = set(INITIAL_DOCS) | {"permiso","declaracion","otros","formulario_bancario"}
     if set(request.FILES)-allowed or any(len(request.FILES.getlist(k))!=1 for k in request.FILES):
         raise Invalid("Envía un PDF por tipo de antecedente.")
     missing = required - set(request.FILES) - set(existing)

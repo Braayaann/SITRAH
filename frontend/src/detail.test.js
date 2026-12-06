@@ -5,7 +5,7 @@ import React, {act, useState, useEffect, useRef} from 'react';
 import {JSDOM} from 'jsdom';
 import {transformWithEsbuild} from 'vite';
 
-test('budget updates keep one calculation form and remove it when the stage ends', async t => {
+async function detailHarness(t) {
   const dom = new JSDOM('<div id="root"></div>', {url: 'http://localhost/'});
   const previous = {};
   for (const [key, value] of Object.entries({
@@ -32,6 +32,16 @@ test('budget updates keep one calculation form and remove it when the stage ends
   const {code} = await transformWithEsbuild(source, 'main.jsx', {jsx: 'transform'});
   const Detail = new Function('React', 'useState', 'useEffect', 'useRef',
     code + '\nreturn Detail;')(React, useState, useEffect, useRef);
+  const noop = () => {};
+  return (ctx, c, busy = false) => act(async () => {
+    root.render(React.createElement(Detail, {
+      ctx, c, busy, back: noop, reload: noop, correct: noop, action: noop, upload: noop,
+    }));
+  });
+}
+
+test('budget updates keep one calculation form and remove it when the stage ends', async t => {
+  const renderDetail = await detailHarness(t);
   const ctx = {
     user: {role: 'direccion_dea'}, specialties: {},
     roles: {direccion_dea: 'Dirección DEA', academica: 'Dirección Académica'},
@@ -44,12 +54,7 @@ test('budget updates keep one calculation form and remove it when the stage ends
     data: {category: 'Docencia por jerarquía', start: '2026-12-03', end: '2026-12-31', amount: null},
     consultations: [], installments: [], documents: [], events: [],
   };
-  const noop = () => {};
-  const render = async busy => act(async () => {
-    root.render(React.createElement(Detail, {
-      ctx, c, busy, back: noop, reload: noop, correct: noop, action: noop, upload: noop,
-    }));
-  });
+  const render = busy => renderDetail(ctx, c, busy);
   const forms = () => [...document.querySelectorAll('form')]
     .filter(form => form.textContent.includes('Guardar cálculo docente'));
   const buttons = text => [...document.querySelectorAll('button')]
@@ -87,4 +92,28 @@ test('budget updates keep one calculation form and remove it when the stage ends
   assert.equal(buttons('Guardar cálculo docente').length, 0);
   assert.equal(buttons('Confirmar acción').length, 0);
   assert.equal(buttons('Guardar datos bancarios').length, 1);
+});
+
+test('elaboration shows all three PDF inputs and enables completion only when all are valid', async t => {
+  const render = await detailHarness(t);
+  const ctx = {
+    user: {role: 'personas'}, specialties: {}, roles: {personas: 'Gestión de Personas'},
+    stages: [['elaboracion', 'Elaboración del convenio', 'personas']],
+  };
+  const c = {
+    id: 7, number: 'CH/0001/2026', provider: 'Persona ficticia', unit: 'Unidad ficticia',
+    stage: 'elaboracion', version: 1, pending: true, bank: null,
+    data: {}, consultations: [], installments: [], documents: [], events: [],
+    valid_stage_document_kinds: ['convenio', 'declaracion_simple'],
+  };
+  const complete = () => [...document.querySelectorAll('button')]
+    .find(button => button.textContent === 'Completar elaboración');
+  await render(ctx, c);
+  assert.equal(document.querySelectorAll('input[type="file"]').length, 3);
+  assert.match(document.body.textContent, /2 de 3/);
+  assert.equal(complete().disabled, true);
+  await render(ctx, {...c, version: 2,
+    valid_stage_document_kinds: [...c.valid_stage_document_kinds, 'declaracion_consanguinidad']});
+  assert.match(document.body.textContent, /3 de 3/);
+  assert.equal(complete().disabled, false);
 });

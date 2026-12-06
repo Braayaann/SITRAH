@@ -1,12 +1,17 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase, override_settings
+from django.db import connection, connections, transaction
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
-from .models import Case, Consultation, Event, Profile, Unit
+from .models import AnnualSequence, Case, Consultation, Event, Profile, Unit
+from .release_workflow import next_folio
 from .validation import TEACHING
 
 BANK = {"bank_name":"Banco ficticio","account_type":"Corriente","account_number":"000123456","holder":"Persona Ficticia"}
@@ -60,7 +65,7 @@ class WorkflowTest(TestCase):
 
     def create(self,data=None):
         self.login_as("requirente")
-        return self.c.post("/api/cases/",{"data":json.dumps(data or self.payload),**{k:pdf() for k in ("memo","identidad","cv","titulo")}})
+        return self.c.post("/api/cases/",{"data":json.dumps(data or self.payload),**{k:pdf() for k in ("memo","identidad","cv","titulo","experticia")}})
 
     def detail(self):
         return self.c.get(self.url).json()
@@ -76,6 +81,7 @@ class WorkflowTest(TestCase):
         r=self.c.post(self.url+"documents/",data)
         self.assertEqual(r.status_code,201,r.content)
 
+    @override_settings(SITRAH_APPROVAL_THRESHOLD_CLP="400000", SITRAH_APPROVAL_EQUAL_ROUTE="comptroller")
     def test_workflow_roles_consultations_documents_and_two_payments(self):
         r=self.create()
         self.assertEqual(r.status_code,201,r.content)
@@ -139,14 +145,18 @@ class WorkflowTest(TestCase):
         self.login_as("personas")
         self.attach("firma_autoridad")
         self.do("advance")
+        self.assertEqual(self.detail()["approval_route"],"internal")
         self.attach("decreto")
         self.do("advance",decree="D-01")
         self.login_as("requirente")
+        self.assertTrue(self.detail()["approved_at"])
         self.do("advance",400)
         parts=[i["id"] for i in self.detail()["installments"]]
-        for part in parts:
-            self.attach("boleta",part)
-            self.attach("informe",part)
+        bad=self.c.post(self.url+"documents/",{"kind":"boleta","version":self.detail()["version"],"installment":parts[1],"file":pdf()})
+        self.assertEqual(bad.status_code,400)
+        self.attach("boleta",parts[0])
+        self.do("advance",400)
+        self.attach("certificado_cuota",parts[0])
         self.do("advance")
         self.login_as("contabilidad")
         self.do("return",note="Falta corregir la boleta.")
@@ -156,17 +166,30 @@ class WorkflowTest(TestCase):
         self.attach("boleta",parts[0])
         self.do("advance")
         self.login_as("contabilidad")
-        self.assertEqual(self.detail()["stage"],"contabilidad")
         self.do("advance")
-        self.do("pay",400,installment=parts[0],paid_on=timezone.localdate().isoformat())
+        self.attach("comprobante",parts[0])
+        self.do("pay",400,installment=parts[0],paid_on=timezone.localdate().isoformat(),bank_verified=True)
         self.login_as("secretaria_dea")
         self.do("bank",bank=BANK)
+        self.attach("formulario_bancario")
+        bank_pdf=next(d["id"] for d in self.detail()["documents"] if d["kind"]=="formulario_bancario")
+        self.login_as("academica")
+        self.assertEqual(self.c.get(f"/api/documents/{bank_pdf}/").status_code,404)
         self.login_as("contabilidad")
         self.assertEqual(self.detail()["bank"],BANK)
-        for index,part in enumerate(parts):
-            self.attach("comprobante",part)
-            self.do("pay",installment=part,paid_on=timezone.localdate().isoformat(),bank_verified=True)
-            self.assertEqual(self.detail()["stage"],"closed" if index==1 else "pago")
+        self.do("pay",installment=parts[0],paid_on=timezone.localdate().isoformat(),bank_verified=True)
+        self.assertEqual(self.detail()["stage"],"boletas")
+        self.login_as("requirente")
+        self.attach("boleta",parts[1])
+        self.attach("certificado_cuota",parts[1])
+        self.do("advance",400)
+        self.attach("informe",parts[1])
+        self.do("advance")
+        self.login_as("contabilidad")
+        self.do("advance")
+        self.attach("comprobante",parts[1])
+        self.do("pay",installment=parts[1],paid_on=timezone.localdate().isoformat(),bank_verified=True)
+        self.assertEqual(self.detail()["stage"],"closed")
         self.assertEqual(self.detail()["agreement"],"C-01")
         self.assertEqual(self.detail()["decree"],"D-01")
         self.assertTrue(Event.objects.filter(action="Respuesta de Pregrado").exists())
@@ -184,7 +207,7 @@ class WorkflowTest(TestCase):
         return {**self.payload,"form_version":2,"category":category,"honorarium_type":"Persona Natural",
             "workload":"Parcial","provider_phone":"222222222","locality":"Santiago",
             "supervisor":"Supervisor Ficticio","supervisor_identifier":"12.345.678-5",
-            "service_location":"Santiago","justification":"Actividad de prueba","certificate_type":"Experticia",
+            "service_location":"Santiago","justification":"Actividad de prueba","certificate_type":"Título profesional",
             "weekly_hours":2.5,"total_hours":10.5,"lective_hours":8,"non_lective_hours":2.5,
             "travel":"no","start":f"{year}-11-20","end":f"{year}-12-31",
             "installments":[{"month":f"{year}-11","amount":160000},{"month":f"{year}-12","amount":150000}]}
@@ -406,3 +429,171 @@ class WorkflowTest(TestCase):
         self.assertEqual(case.stage,"academica")
         self.assertEqual(case.version,initial_version+1)
         self.assertEqual(Event.objects.filter(case=case,action="Consulta retirada por actualización del sistema").count(),1)
+
+    def test_creator_scope_covers_list_detail_file_and_mutation_within_same_unit(self):
+        r=self.create()
+        self.url=f"/api/cases/{r.json()['id']}/"
+        doc=self.detail()["documents"][0]["id"]
+        user=get_user_model().objects.create_user(username="misma_unidad")
+        Profile.objects.create(user=user,role="requirente",unit=self.unit)
+        self.c.force_login(user)
+        self.assertEqual(self.c.get("/api/cases/").json()["cases"],[])
+        self.assertEqual(self.c.get(self.url).status_code,404)
+        self.assertEqual(self.c.get(f"/api/documents/{doc}/").status_code,404)
+        self.assertEqual(self.c.post(self.url+"action/",{"action":"advance"},content_type="application/json").status_code,404)
+
+    def test_independent_expertise_and_annual_folio_preserve_previous_assignment(self):
+        self.login_as("requirente")
+        request={"data":json.dumps(self.payload),**{k:pdf() for k in ("memo","identidad","cv","titulo")}}
+        error=self.c.post("/api/cases/",request)
+        self.assertEqual(error.status_code,400)
+        self.assertIn("experticia",error.json()["error"])
+        self.assertFalse(AnnualSequence.objects.exists())
+        with patch("django.utils.timezone.localdate",return_value=date(2026,12,31)):
+            first=self.create({**self.payload,"start":"2026-08-01","end":"2026-12-31",
+                "installments":[{"month":"2026-12","amount":310000}]})
+            self.assertEqual(first.json()["number"],"CH/0001/2026")
+            with self.settings(SITRAH_FOLIO_PREFIX="HO"):
+                second=self.create({**self.payload,"start":"2026-08-01","end":"2026-12-31",
+                    "installments":[{"month":"2026-12","amount":310000}]})
+                self.assertEqual(second.json()["number"],"HO/0002/2026")
+        with patch("django.utils.timezone.localdate",return_value=date(2027,1,1)):
+            third=self.create({**self.payload,"start":"2027-08-01","end":"2027-12-31",
+                "installments":[{"month":"2027-12","amount":310000}]})
+            self.assertEqual(third.json()["number"],"CH/0001/2027")
+        self.assertEqual(Case.objects.get(pk=first.json()["id"]).number,"CH/0001/2026")
+
+    def test_cancellation_is_audited_versioned_and_recoverable(self):
+        r=self.create()
+        self.url=f"/api/cases/{r.json()['id']}/"
+        self.do("cancel",403,note="Sin permiso.",confirmed=True)
+        self.login_as("personas")
+        user=get_user_model().objects.get(username="personas")
+        user.first_name="Analista original"
+        user.save()
+        self.do("cancel",400,note="   ",confirmed=True)
+        self.do("cancel",400,note="Solicitud de la unidad.")
+        previous=self.detail()["version"]
+        self.do("cancel",note="Solicitud de la unidad.",confirmed=True)
+        user.first_name="Nombre actualizado"
+        user.save()
+        self.assertEqual(self.detail()["events"][0]["actor"],"Analista original")
+        self.assertEqual(self.detail()["status"],"cancelled")
+        self.assertEqual(self.detail()["stage"],"documental")
+        self.assertEqual(Case.objects.get(cancelled_at__isnull=False).documents.count(),5)
+        self.login_as("secretaria_dea")
+        self.assertFalse(self.detail()["pending"])
+        self.do("advance",403)
+        self.login_as("personas")
+        self.do("recover",409,note="Error de ingreso.",version=previous)
+        self.do("recover",note="Error de ingreso.")
+        self.assertIsNone(self.detail()["cancelled_at"])
+        self.assertEqual(self.detail()["status"],"active")
+        self.assertEqual(self.detail()["stage"],"documental")
+        self.assertEqual(len(self.detail()["documents"]),5)
+
+    @override_settings(SITRAH_APPROVAL_THRESHOLD_CLP="", SITRAH_APPROVAL_EQUAL_ROUTE="")
+    def test_approval_waits_for_policy_and_observations_keep_stage_until_return(self):
+        r=self.create()
+        self.url=f"/api/cases/{r.json()['id']}/"
+        case=Case.objects.get(pk=r.json()["id"])
+        case.stage="firma_autoridad"
+        case.save()
+        self.login_as("personas")
+        self.attach("firma_autoridad")
+        self.do("advance",409)
+        self.assertEqual(self.detail()["stage"],"firma_autoridad")
+        with self.settings(SITRAH_APPROVAL_THRESHOLD_CLP="310000",SITRAH_APPROVAL_EQUAL_ROUTE="comptroller"):
+            self.do("advance")
+        self.assertEqual(self.detail()["approval_route"],"comptroller")
+        self.do("return",400,note="Aún no hay observación externa.")
+        self.do("observe_approval",400,note="")
+        self.do("observe_approval",note="Precisar glosa.")
+        self.assertEqual(self.detail()["stage"],"contraloria")
+        self.attach("decreto")
+        self.do("advance",400,decree="D-99")
+        self.do("return",note="Modificar glosa en origen.")
+        self.login_as("requirente")
+        self.assertEqual(self.detail()["stage"],"intake")
+        response=self.c.post(self.url+"correct/",{"data":json.dumps({**self.payload,"version":self.detail()["version"],"work":"Glosa corregida."})})
+        self.assertEqual(response.status_code,200,response.content)
+        self.assertEqual(self.detail()["stage"],"documental")
+        self.assertFalse(self.detail()["approval_route"])
+        self.assertTrue(self.detail()["documents"])
+        self.assertFalse(case.documents.filter(kind="firma_autoridad",created_at__gte=Case.objects.get(pk=case.pk).documents_valid_since).exists())
+
+    def test_approval_threshold_compares_below_equal_and_above(self):
+        from .release_workflow import approval_route
+        with self.settings(SITRAH_APPROVAL_THRESHOLD_CLP="310000",SITRAH_APPROVAL_EQUAL_ROUTE="internal"):
+            self.assertEqual(approval_route(309999),"internal")
+            self.assertEqual(approval_route(310000),"internal")
+            self.assertEqual(approval_route(310001),"comptroller")
+
+    def test_institutional_templates_require_session_and_list_only_published_files(self):
+        with TemporaryDirectory() as tmp, self.settings(SITRAH_TEMPLATES_ROOT=tmp):
+            (Path(tmp)/"experticia.docx").write_bytes(b"test template")
+            url="/api/templates/experticia/"
+            self.assertEqual(self.c.get(url).status_code,401)
+            self.login_as("requirente")
+            templates=self.c.get("/api/session/").json()["templates"]
+            self.assertEqual([t["key"] for t in templates if t["available"]],["experticia"])
+            self.assertEqual(b"".join(self.c.get(url).streaming_content),b"test template")
+            self.assertEqual(self.c.get("/api/templates/informe-final/").status_code,404)
+            self.assertEqual(self.c.get("/api/templates/custom/").status_code,404)
+
+
+class AnnualSequenceConcurrencyTest(TransactionTestCase):
+    @override_settings(SITRAH_FOLIO_PREFIX="CH")
+    def test_concurrent_first_issuance_is_unique_and_contiguous(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("Prueba de concurrencia de PostgreSQL.")
+        workers = 5
+        barrier = Barrier(workers)
+
+        def issue():
+            try:
+                barrier.wait(timeout=10)
+                with transaction.atomic():
+                    return next_folio()
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            numbers = list(pool.map(lambda _: issue(), range(workers)))
+
+        self.assertEqual(len(set(numbers)), workers)
+        self.assertEqual({int(number.split("/")[1]) for number in numbers}, set(range(1, workers+1)))
+        self.assertEqual(AnnualSequence.objects.get().last, workers)
+
+
+class ReleaseMigrationTest(TransactionTestCase):
+    def test_existing_folio_and_payment_survive_release_migration(self):
+        from django.db.migrations.executor import MigrationExecutor
+
+        before = [("tramites","0004_retire_extension_consultations")]
+        current = [("tramites","0006_account_management")]
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        try:
+            apps = executor.loader.project_state(before).apps
+            unit = apps.get_model("tramites","Unit").objects.create(name="Unidad previa")
+            actor = apps.get_model("auth","User").objects.create(username="usuario_previo")
+            old_case = apps.get_model("tramites","Case").objects.create(
+                unit=unit,created_by=actor,stage="pago",decree="D-PREVIO",
+            )
+            apps.get_model("tramites","Installment").objects.create(
+                case=old_case,month="2026-12",amount=5000,paid_on=date(2026,12,1),
+            )
+            apps.get_model("tramites","Event").objects.create(
+                case=old_case,actor=actor,action="Evento anterior",origin="pago",destination="pago",
+            )
+        finally:
+            MigrationExecutor(connection).migrate(current)
+
+        case = Case.objects.get(pk=old_case.pk)
+        self.assertEqual(case.number,f"SIT-{timezone.localtime(case.created_at).year}-{case.pk:05d}")
+        self.assertEqual(case.stage,"pago")
+        self.assertTrue(case.legacy_payment)
+        self.assertEqual(case.decree,"D-PREVIO")
+        self.assertEqual(case.installments.get().paid_on,date(2026,12,1))
+        self.assertEqual(case.events.get().actor.username,"usuario_previo")

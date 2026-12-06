@@ -1,0 +1,52 @@
+# Manual de usuario SITRAH
+
+## Entrar y seguir un convenio
+
+Ingresa con tu cuenta personal. En **Bandeja de trabajo** aparecen los expedientes que requieren una acción de tu perfil. En **Solicitudes** puedes buscar por folio, prestador, unidad, convenio o decreto, y filtrar por etapa o estado. El expediente muestra el avance de las 12 etapas, la documentación autorizada y el historial de acciones.
+
+## Unidad requirente
+
+1. Abre **Nueva solicitud** y completa las secciones de identificación, prestador, actividad, financiamiento cuando corresponda, declaraciones, banco y documentos. Para docencia por jerarquía, Dirección DEA registra el cálculo interno.
+2. Adjunta memo, identificación, currículum, respaldo de título o afín y el **certificado de experticia** por separado. Cada archivo debe ser PDF de hasta 8 MB. Adjunta el formulario bancario firmado si ya lo tienes, o súbelo después desde el expediente.
+3. Envía a revisión. Guarda el folio y sigue el avance desde **Solicitudes**. Si te devuelven el expediente, lee el motivo, selecciona **Editar y reenviar** y corrige los antecedentes. Conserva los PDF que siguen vigentes.
+4. Cuando llegue la etapa de firma del prestador, descarga los documentos de elaboración y adjunta los firmados que correspondan. El aviso de aprobación te lleva al decreto y a la documentación del convenio.
+5. Para cada cuota en trámite, adjunta la boleta y su certificado. Usa el modelo intermedio en las cuotas previas y el modelo de cuota única o final en el último pago. En esa última cuota adjunta también el informe final de labores. Si Contabilidad devuelve un respaldo, revisa el motivo y sube el PDF corregido.
+6. Si la prestación se cancela, avisa a Gestión de Personas por el canal definido por la Facultad, indicando el folio y el motivo.
+
+## Secretaría DEA, Dirección DEA, Académica y Decanato
+
+Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o devuelve con motivo. La devolución ordinaria llega al requirente. Dirección DEA registra el monto y cuotas de docencia por jerarquía. Dirección Académica puede consultar a las direcciones habilitadas y esperar sus respuestas antes de visar. Secretaría o Dirección DEA puede adjuntar el formulario bancario firmado que falte. Usa la versión más reciente del expediente si otro funcionario guardó cambios.
+
+## Gestión de Personas
+
+- En **Elaboración**, adjunta convenio, declaración jurada simple y declaración de consanguinidad en sus espacios. Completa la etapa con los tres PDF y el número de convenio. Descarga los antecedentes del expediente cuando los necesites.
+- Después de la firma del prestador, gestiona la firma de autoridad por el canal institucional y registra el PDF firmado. En etapa 9, registra el resultado en la vía que muestra SITRAH, con decreto y número.
+- Si Contraloría observa un convenio, deja el motivo. El expediente queda en espera. Si se resuelve internamente, registra la solución al aprobar. Si la unidad debe corregir los antecedentes, devuelve con motivo para que se repitan las revisiones y firmas.
+- Si corresponde cancelar un expediente activo sin pagos registrados, abre **Cancelar expediente**, escribe el motivo y confirma. El expediente sale de las bandejas activas y queda disponible con su estado **Cancelado**, adjuntos e historial. Para restituirlo, filtra por **Cancelados**, abre el expediente y usa **Recuperar expediente** con motivo.
+
+## Contabilidad
+
+Verifica los documentos de la cuota en trámite y el decreto del expediente. Si un archivo requiere corrección, devuelve con motivo. Tras el visto bueno, adjunta el comprobante de esa cuota y registra la fecha de pago tras cotejar el formulario bancario firmado. El sistema abre la siguiente cuota y cierra el convenio al registrar la última.
+
+## Gestión de usuarios en Dirección Académica
+
+La cuenta nominativa a la que TI haya otorgado el permiso verá **Gestión de usuarios** en el menú. Desde ahí puede crear cuentas operativas, asignar perfiles y unidades del catálogo, activar o desactivar accesos y restablecer contraseñas. Las operaciones quedan en **Últimas acciones de gestión**. Las cuentas privilegiadas se administran a través de TI.
+
+Al crear una cuenta o restablecer su acceso, entrega la contraseña temporal por el canal institucional. El titular debe cambiarla al entrar. Desactivar la cuenta cierra sus sesiones y conserva sus solicitudes y acciones.
+
+## Formularios y soporte
+
+En **Formularios** descarga los modelos oficiales publicados. Si un formato aparece pendiente, solicita la versión aprobada al responsable DEA. Para informar un error, indica rol, folio, paso, hora y mensaje mostrado. Evita incluir datos bancarios o documentos personales en el reporte.
+
+## Capacitación propuesta, semana del 14 de diciembre
+
+| Minutos | Actividad | Participan |
+| --- | --- | --- |
+| 0–10 | Acceso, bandeja, búsqueda y seguimiento | Todos |
+| 10–25 | Ingreso ficticio, experticia, devolución y corrección | Requirentes y DEA |
+| 25–45 | Tres PDF de elaboración, firmas y ambas vías de aprobación | Gestión de Personas y DEA |
+| 45–60 | Dos cuotas, devolución contable, formulario firmado y cierre | Requirentes y Contabilidad |
+| 60–70 | Cancelación y recuperación, plantillas, historial y forma de reportar | Todos |
+| 70–80 | Alta de una cuenta, asignación de rol y traspaso operativo | TI y responsable de usuarios |
+
+Cada grupo ejecuta su parte con su cuenta en el piloto. Reservar un espacio para dudas y registrar los resultados en el checklist de UAT.

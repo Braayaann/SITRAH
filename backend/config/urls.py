@@ -1,12 +1,16 @@
 from django.urls import path
-from tramites import views
+from tramites import account_management, views
 
 urlpatterns = [
     path("api/health/", views.health),
     path("api/session/", views.session),
     path("api/login/", views.sign_in),
     path("api/logout/", views.sign_out),
+    path("api/account/password/", account_management.change_password),
+    path("api/manage/accounts/", account_management.accounts),
+    path("api/manage/accounts/<int:pk>/", account_management.edit_account),
     path("api/cases/", views.cases),
+    path("api/templates/<slug:key>/", views.template_download),
     path("api/cases/<int:pk>/", views.detail),
     path("api/cases/<int:pk>/correct/", views.correct),
     path("api/cases/<int:pk>/action/", views.action),

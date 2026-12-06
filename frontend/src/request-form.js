@@ -2,7 +2,7 @@ export const HIERARCHY='Docencia por jerarquía';
 export const COURSE='Docencia por curso o diplomado';
 export const ACTIVITIES=[HIERARCHY,COURSE,'Otras actividades'];
 export const MONTHS=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-export const CERTIFICATES=['Título profesional','Grado académico','Alumno regular','Experticia','Otro certificado afín'];
+export const CERTIFICATES=['Título profesional','Grado académico','Alumno regular','Otro certificado afín'];
 export const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago'}).format(new Date());
 export const clp=n=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(n||0);
 export const isTeaching=category=>[HIERARCHY,COURSE,'Docencia por curso','Docencia'].includes(category);
@@ -39,7 +39,7 @@ export function sectionError(section,d){
 }
 export function initialData(ctx,item){
  const d=item?.data;
- return d?{...d,public_employee:d.public_employee?'sí':'no',nationality_choice:d.nationality==='Chilena'?'Chilena':'Otra',chilean_id:d.identity_type==='rut'?'sí':'no',installments:item.installments.map(({month,amount})=>({month,amount})),bank:{pending:true}}:
+ return d?{...d,certificate_type:d.certificate_type==='Experticia'?'':d.certificate_type,public_employee:d.public_employee?'sí':'no',nationality_choice:d.nationality==='Chilena'?'Chilena':'Otra',chilean_id:d.identity_type==='rut'?'sí':'no',installments:item.installments.map(({month,amount})=>({month,amount})),bank:{pending:true}}:
  {request_date:today(),requester:ctx.user.name,position:'Secretaria',contact:ctx.user.email||'',honorarium_type:'Persona Natural',identity_type:'rut',nationality_choice:'Chilena',nationality:'Chilena',chilean_id:'sí',category:COURSE,public_employee:'',travel:'no',bank:{pending:true},installments:[]};
 }
 export function submissionData(d,item){

@@ -12,7 +12,34 @@ class Profile(models.Model):
     role = models.CharField(max_length=30)
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT, null=True, blank=True)
 
+    can_manage_users = models.BooleanField(default=False)
+    must_change_password = models.BooleanField(default=False)
+
+    @property
+    def manages_users(self):
+        return self.role == "academica" and self.can_manage_users
+
+
+class AccountEvent(models.Model):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    action = models.CharField(max_length=80)
+    changes = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class AnnualSequence(models.Model):
+    year = models.PositiveIntegerField(primary_key=True)
+    last = models.PositiveIntegerField(default=0)
+
 class Case(models.Model):
+    folio = models.CharField(max_length=40, null=True, unique=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    approval_route = models.CharField(max_length=20, blank=True)
+    approval_observed = models.BooleanField(default=False)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    legacy_payment = models.BooleanField(default=False)
+    documents_valid_since = models.DateTimeField(null=True, blank=True)
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     payload = models.JSONField(default=dict)
@@ -29,12 +56,23 @@ class Case(models.Model):
     closed_at = models.DateTimeField(null=True, blank=True)
 
     @property
+    def status(self):
+        if self.cancelled_at:
+            return "cancelled"
+        if self.closed_at:
+            return "closed"
+        if self.returned_from:
+            return "returned"
+        return "active"
+
+    @property
     def number(self):
-        return f"SIT-{timezone.localtime(self.created_at).year}-{self.pk:05d}"
+        return self.folio or f"SIT-{timezone.localtime(self.created_at).year}-{self.pk:05d}"
 
 class Event(models.Model):
     case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="events")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actor_name = models.CharField(max_length=301, blank=True)
     action = models.CharField(max_length=80)
     origin = models.CharField(max_length=30)
     destination = models.CharField(max_length=30)

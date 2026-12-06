@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from shutil import copyfileobj
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
@@ -7,29 +8,36 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import RequestDataTooBig, TooManyFilesSent
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.http import FileResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
 from .flow import STAGES, SPECIALTIES, ROLES, REVIEW, STAGE_DOCS, INITIAL_DOCS
+from .release_workflow import TEMPLATES, approval_policy, approval_route, next_folio, payment_documents
 from .models import Case, Consultation, Document, Event, Installment, Profile, Unit
 from .validation import Invalid, string, read_date, validate_payload, intake_files, check_file, validate_bank, validate_finance, TEACHING, TEACHING_HOURS
 
 INDEX = {s[0]: i for i,s in enumerate(STAGES)}
 STAGE_ROLES = {key: role for key, _, role in STAGES}
 BANK_EDITORS = {"secretaria_dea","direccion_dea"}
+BANK_FORM = "formulario_bancario"
+APPROVAL_LABELS = {"internal":"Aprobación interna", "comptroller":"Contraloría"}
 FINANCIAL = {"amount","cost_center","start","end","category","weekly_hours","total_hours","travel","travel_reason",*TEACHING_HOURS}
 ACADEMIC = {"category","start","end","work","justification","supervisor","supervisor_identifier","service_location","provider","identifier","identity_type","workload","weekly_hours","total_hours",*TEACHING_HOURS}
 
-def api(*methods, auth=True):
+def api(*methods, auth=True, allow_temporary=False):
     def decorate(fn):
         @wraps(fn)
         def call(request, *args, **kwargs):
             try:
                 if request.method not in methods:
                     raise Invalid("Método no permitido.",405)
-                if auth and not profile(request):
-                    raise Invalid("Inicia sesión para continuar.",401)
+                if auth:
+                    p = profile(request)
+                    if not p:
+                        raise Invalid("Inicia sesión para continuar.",401)
+                    if p.must_change_password and not allow_temporary:
+                        raise Invalid("Cambia la contraseña temporal para continuar.",403)
                 result=fn(request,*args,**kwargs)
                 result["Cache-Control"]="private, no-store"
                 return result
@@ -65,10 +73,28 @@ def health(request):
         cursor.execute("SELECT 1")
     return JsonResponse({"status":"ok"})
 
+def template_file(key):
+    root = settings.SITRAH_TEMPLATES_ROOT
+    return Path(root) / f"{key}.docx" if root else None
+
+@api("GET")
+def template_download(request,key):
+    path = template_file(key) if key in TEMPLATES else None
+    if path is None:
+        raise Invalid("Plantilla no disponible.",404)
+    try:
+        return FileResponse(path.open("rb"),as_attachment=True,filename=path.name,
+            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    except FileNotFoundError:
+        raise Invalid("Plantilla no disponible.",404)
+
 def context(request):
     p = profile(request)
-    return {"user": {"name":request.user.get_full_name() or request.user.username, "email":request.user.email, "role":p.role, "unit":p.unit_id} if p else None,
+    return {"user": {"name":request.user.get_full_name() or request.user.username, "email":request.user.email, "role":p.role, "unit":p.unit_id,
+            "can_manage_users":p.manages_users,"must_change_password":p.must_change_password} if p else None,
         "roles":ROLES,"stages":STAGES,"specialties":SPECIALTIES,"demo":settings.SITRAH_DEMO,
+        "templates":[{"key":key,"label":label,"available":bool(template_file(key) and template_file(key).is_file())}
+                     for key,label in TEMPLATES.items()] if p else [],
         "csrf":get_token(request), "intake_open":timezone.localdate().month!=2,
         "units":list(Unit.objects.filter(Q(active=True)|Q(pk=p.unit_id)).values("id","name")) if p else []}
 
@@ -85,39 +111,55 @@ def sign_in(request):
     login(request,user)
     return JsonResponse(context(request))
 
-@api("POST")
+@api("POST",allow_temporary=True)
 def sign_out(request):
     logout(request)
     return JsonResponse(context(request))
 
-def scope(p):
+def scope(p, user):
     if p.role=="requirente":
-        return Case.objects.filter(unit_id=p.unit_id)
+        return Case.objects.filter(created_by=user)
     if p.role in SPECIALTIES:
         return Case.objects.filter(consultations__specialty=p.role).distinct()
     return Case.objects.all()
 
 def fetch(request, pk, lock=False):
-    visible = scope(profile(request)).filter(pk=pk)
+    visible = scope(profile(request),request.user).filter(pk=pk)
     if not visible.exists():
         raise Invalid("Expediente no encontrado.",404)
     qs = Case.objects.select_for_update() if lock else Case.objects
     return qs.get(pk=pk)
 
 def can_act(c,p):
-    if c.closed_at:
+    if c.closed_at or c.cancelled_at:
         return False
     if p.role in SPECIALTIES:
         return c.stage=="academica" and c.consultations.filter(specialty=p.role,decision="pending").exists()
     return STAGE_ROLES.get(c.stage)==p.role
 
+def bank_access(c,p):
+    return p.role in BANK_EDITORS or (p.role=="contabilidad" and bool(c.decree))
+
+def can_upload_bank(c,p):
+    return p.role in BANK_EDITORS | {"requirente"} and not (c.closed_at or c.cancelled_at)
+
+def relevant_documents(c):
+    docs=c.documents.all()
+    if c.documents_valid_since:
+        docs=docs.filter(created_at__gte=c.documents_valid_since)
+    return docs
+
+def active_installment(c):
+    return c.installments.filter(paid_on__isnull=True).order_by("month").first()
+
 def summary(c,p):
     return {"id":c.pk,"number":c.number,"unit":c.unit.name,"provider":c.payload["provider"],"category":c.payload["category"],
         "amount":c.payload["amount"],"stage":c.stage,"stage_since":c.stage_since,"returned_from":c.returned_from,
-        "closed_at":c.closed_at,"agreement":c.agreement,"decree":c.decree,"pending":can_act(c,p)}
+        "closed_at":c.closed_at,"cancelled_at":c.cancelled_at,"status":c.status,
+        "approval_route":c.approval_route,"approval_observed":c.approval_observed,"approved_at":c.approved_at,"agreement":c.agreement,"decree":c.decree,"pending":can_act(c,p)}
 
 def record(c,user,action,note="",dest=None):
-    Event.objects.create(case=c,actor=user,action=action,note=note,origin=c.stage,destination=dest or c.stage)
+    Event.objects.create(case=c,actor=user,actor_name=user.get_full_name() or user.username,action=action,note=note,origin=c.stage,destination=dest or c.stage)
     if dest and dest!=c.stage:
         c.stage,c.stage_since=dest,timezone.now()
     c.version+=1
@@ -130,7 +172,7 @@ def add_file(c,user,kind,f,part=None):
 def cases(request):
     p=profile(request)
     if request.method=="GET":
-        return JsonResponse({"cases":[summary(c,p) for c in scope(p).select_related("unit").order_by("-created_at")]})
+        return JsonResponse({"cases":[summary(c,p) for c in scope(p,request.user).select_related("unit").order_by("-created_at")]})
     if p.role!="requirente" or not p.unit_id or not p.unit.active:
         raise Invalid("Tu perfil no puede crear solicitudes para esta unidad.",403)
     if timezone.localdate().month==2:
@@ -141,7 +183,7 @@ def cases(request):
     bank=validate_bank(data.get("bank",{}))
     intake_files(request,clean)
     with transaction.atomic():
-        c=Case.objects.create(unit=p.unit,created_by=request.user,payload=clean,bank=bank,stage="intake")
+        c=Case.objects.create(folio=next_folio(),unit=p.unit,created_by=request.user,payload=clean,bank=bank,stage="intake")
         Installment.objects.bulk_create([Installment(case=c,**x) for x in parts])
         for kind,f in request.FILES.items():
             add_file(c,request.user,kind,f)
@@ -157,19 +199,37 @@ def detail(request,pk):
     payload={k:v for k,v in c.payload.items() if k in {"provider","category","work","start","end","amount"}} if special else c.payload
     docs=c.documents.all()
     if special:
-        docs=docs.filter(kind__in=("memo","titulo"))
+        docs=docs.filter(kind__in=("memo","titulo","experticia"))
+    if not (bank_access(c,p) or p.role=="requirente"):
+        docs=docs.exclude(kind=BANK_FORM)
     cons=c.consultations.all()
     if special:
         cons=cons.filter(specialty=p.role)
-    bank_visible=p.role in BANK_EDITORS or (p.role=="contabilidad" and bool(c.decree))
+    bank_visible=bank_access(c,p)
+    part=active_installment(c) if not special and c.stage in ("boletas","contabilidad","pago") else None
+    required_payment = sorted(payment_documents(c,part)) if part else []
+    policy=approval_policy()
+    # Expedientes que ya estaban en etapa 9 antes de la actualización.
+    route=c.approval_route
+    if not route and policy and c.stage=="contraloria" and c.payload.get("amount"):
+        route=approval_route(c.payload["amount"])
+    last_transition=c.events.exclude(origin=F("destination")).order_by("-id").first() if c.stage=="boletas" else None
     out=summary(c,p)|{"data":payload,"version":c.version,"review_queue":c.review_queue,
         "analyst":(c.analyst.get_full_name() or c.analyst.username) if c.analyst_id and not special else None,
-        "bank":c.bank if bank_visible else None,"can_edit_bank":p.role in BANK_EDITORS and not c.closed_at,
-        "can_download_bundle":p.role=="personas" and INDEX.get(c.stage,99)>=INDEX["elaboracion"],
+        "bank":c.bank if bank_visible else None,"can_edit_bank":p.role in BANK_EDITORS and not (c.closed_at or c.cancelled_at),
+        "can_upload_bank":can_upload_bank(c,p),"bank_form_present":(bank_visible or p.role=="requirente") and docs.filter(kind=BANK_FORM).exists(),
+        "can_cancel":p.role=="personas" and not (c.cancelled_at or c.closed_at) and not c.installments.filter(paid_on__isnull=False).exists(),
+        "can_recover":p.role=="personas" and bool(c.cancelled_at),
+        "approval_configured":bool(policy),"approval_route":route,
+        "payment_return_note":last_transition.note if last_transition and last_transition.action=="Respaldos devueltos a la unidad" else None,
+        "valid_stage_document_kinds":list(relevant_documents(c).filter(installment__isnull=True).values_list("kind",flat=True).distinct()) if c.stage=="elaboracion" and can_act(c,p) else [],
+        "active_installment":part.pk if part else None,"required_payment_documents":required_payment,
+        "legacy_payment":c.legacy_payment,
+        "can_download_bundle":p.role=="personas" and (c.stage=="closed" or INDEX[c.stage]>=INDEX["elaboracion"]),
         "consultations":list(cons.order_by("id").values("id","specialty","question","decision","answer","created_at","answered_at")),
         "documents":list(docs.order_by("-id").values("id","kind","name","installment_id","created_at")),
         "installments":list(c.installments.order_by("month").values("id","month","amount","paid_on")) if not special else [],
-        "events":[{"actor":e.actor.get_full_name() or e.actor.username,"action":e.action,"origin":e.origin,"destination":e.destination,"note":e.note,"created_at":e.created_at} for e in c.events.select_related("actor").order_by("-id")] if not special else []}
+        "events":[{"actor":e.actor_name or e.actor.get_full_name() or e.actor.username,"action":e.action,"origin":e.origin,"destination":e.destination,"note":e.note,"created_at":e.created_at} for e in c.events.select_related("actor").order_by("-id")] if not special else []}
     return JsonResponse(out)
 
 def require_current(request,c,data):
@@ -196,7 +256,7 @@ def correct(request,pk):
         clean["amount"],parts=c.payload["amount"],old_parts
     changed={k for k in set(clean)|set(c.payload) if clean.get(k)!=c.payload.get(k)}
     finance_changed=bool(changed & FINANCIAL) or parts!=old_parts
-    academic_changed=bool(changed & ACADEMIC) or bool(set(request.FILES)&{"titulo","memo","identidad"})
+    academic_changed=bool(changed & ACADEMIC) or bool(set(request.FILES)&{"titulo","memo","identidad","experticia"})
     previous={c.returned_from,*(k for k in c.review_queue if k in REVIEW)}
     redo=set(previous)
     if finance_changed:
@@ -210,6 +270,15 @@ def correct(request,pk):
     end=max(INDEX[k] for k in previous)
     queue=sorted((k for k in redo if INDEX[k]<=end),key=INDEX.__getitem__)
     queue.append(STAGES[end+1][0])
+    if c.returned_from=="contraloria":
+        # Un expediente observado que requiere corrección del originador vuelve a
+        # visaciones y firmas, conservando los respaldos anteriores en el historial.
+        queue=[STAGES[1][0]]
+        c.documents_valid_since=timezone.now()
+        c.approval_route=""
+        c.approval_observed=False
+        c.approved_at=None
+        c.decree=None
     c.payload=clean
     if parts!=old_parts:
         c.installments.all().delete()
@@ -226,8 +295,27 @@ def correct(request,pk):
 def action(request,pk):
     c,data,p=fetch(request,pk,lock=True),body(request),profile(request)
     operation = data.get("action")
+    if operation in ("cancel","recover"):
+        if p.role!="personas":
+            raise Invalid("Solo Gestión de Personas puede cancelar o recuperar expedientes.",403)
+        if data.get("version")!=c.version:
+            raise Invalid("El expediente cambió. Actualiza antes de continuar.",409)
+        note=string(data,"note","motivo",2000)
+        if operation=="cancel":
+            if c.cancelled_at or c.closed_at or c.installments.filter(paid_on__isnull=False).exists():
+                raise Invalid("Solo se puede cancelar un expediente activo sin pagos registrados.",409)
+            if data.get("confirmed") is not True:
+                raise Invalid("Confirma la cancelación del expediente.")
+            c.cancelled_at=timezone.now()
+            record(c,request.user,"Expediente cancelado",note)
+        else:
+            if not c.cancelled_at:
+                raise Invalid("El expediente no está cancelado.",409)
+            c.cancelled_at=None
+            record(c,request.user,"Expediente recuperado",note)
+        return JsonResponse({"id":c.pk,"version":c.version})
     if operation=="bank":
-        if p.role not in BANK_EDITORS or c.closed_at:
+        if p.role not in BANK_EDITORS or c.closed_at or c.cancelled_at:
             raise Invalid("Tu perfil no puede modificar los datos bancarios.",403)
         if data.get("version")!=c.version:
             raise Invalid("El expediente cambió. Actualiza antes de continuar.",409)
@@ -276,8 +364,18 @@ def action(request,pk):
         q.decision,q.answer,q.answered_at,q.answered_by=decision,note,timezone.now(),request.user
         q.save()
         record(c,request.user,"Respuesta de "+SPECIALTIES[p.role],("Visto bueno. " if decision=="approved" else "Con observaciones. ")+note)
+    elif operation=="observe_approval":
+        if c.stage!="contraloria" or not note:
+            raise Invalid("Registra el motivo de la observación en la etapa de aprobación.")
+        route=c.approval_route or approval_route(c.payload["amount"])
+        if route!="comptroller":
+            raise Invalid("La observación externa corresponde a expedientes en Contraloría.")
+        c.approval_route=route
+        c.approval_observed=True
+        record(c,request.user,"Observación de Contraloría",note)
     elif operation=="return":
-        if p.role in SPECIALTIES or c.stage not in REVIEW or not note:
+        approval_return = c.stage=="contraloria" and c.approval_observed
+        if p.role in SPECIALTIES or (c.stage not in REVIEW and not approval_return) or not note:
             raise Invalid("La devolución requiere una etapa de revisión y un motivo.")
         c.consultations.filter(decision="pending").update(decision="cancelled",answered_at=timezone.now())
         if c.stage=="contabilidad":
@@ -288,10 +386,10 @@ def action(request,pk):
     elif operation=="pay":
         if c.stage!="pago":
             raise Invalid("El expediente no está en pago.")
-        if not c.bank or data.get("bank_verified") is not True:
+        if not c.documents.filter(kind=BANK_FORM).exists() or data.get("bank_verified") is not True:
             raise Invalid("Confirma los datos bancarios vigentes antes de registrar el pago.")
         part=c.installments.filter(pk=data.get("installment") if type(data.get("installment")) is int else None).first()
-        if not part or part.paid_on or not c.documents.filter(installment=part,kind="comprobante").exists():
+        if not part or part.paid_on or (not c.legacy_payment and part!=active_installment(c)) or not c.documents.filter(installment=part,kind="comprobante").exists():
             raise Invalid("La cuota debe estar pendiente y contar con comprobante.")
         day=read_date(data.get("paid_on"),"pago")
         if day>timezone.localdate():
@@ -300,7 +398,8 @@ def action(request,pk):
         part.save(update_fields=["paid_on"])
         if not c.installments.filter(paid_on__isnull=True).exists():
             c.closed_at=timezone.now()
-        record(c,request.user,"Cuota pagada: "+part.month,day.isoformat()+(" · "+note if note else ""), "closed" if c.closed_at else None)
+        dest="closed" if c.closed_at else ("pago" if c.legacy_payment else "boletas")
+        record(c,request.user,"Cuota pagada: "+part.month,day.isoformat()+(" · "+note if note else ""),dest)
     elif operation=="advance":
         if p.role in SPECIALTIES or c.stage in ("intake","pago"):
             raise Invalid("No se puede avanzar con esta acción.",403)
@@ -317,20 +416,36 @@ def action(request,pk):
             originals={"declaracion_simple_firmada":"declaracion_simple","declaracion_consang_firmada":"declaracion_consanguinidad"}
             required={k:v for k,v in required.items() if k not in originals or c.documents.filter(kind=originals[k]).exists()}
         if c.stage=="boletas":
-            if any(not set(required)<=set(c.documents.filter(installment=i).values_list("kind",flat=True)) for i in c.installments.all()):
-                raise Invalid("Adjunta boleta e informe para cada cuota.")
-            if c.events.filter(action="Respaldos devueltos a la unidad",created_at__lte=c.stage_since).exists() and not c.documents.filter(kind__in=required,created_at__gte=c.stage_since).exists():
+            part=active_installment(c)
+            docs=c.documents.filter(installment=part)
+            if not part or not payment_documents(c,part)<=set(docs.values_list("kind",flat=True)):
+                raise Invalid("Adjunta la boleta, el certificado de la cuota y el informe final cuando corresponda.")
+            last=c.events.order_by("-id").exclude(origin=F("destination")).first()
+            if last and last.action=="Respaldos devueltos a la unidad" and not docs.filter(
+                kind__in=required,created_at__gte=c.stage_since
+            ).exists():
                 raise Invalid("Adjunta el respaldo corregido antes de reenviar a Contabilidad.")
-        elif not set(required)<=set(c.documents.filter(installment__isnull=True).values_list("kind",flat=True)):
+            c.legacy_payment=False
+        elif not set(required)<=set(relevant_documents(c).filter(installment__isnull=True).values_list("kind",flat=True)):
             raise Invalid("Falta adjuntar el PDF requerido para esta etapa.")
         if c.stage=="elaboracion":
             c.agreement=string(data,"agreement","número de convenio",80)
             if not c.analyst_id:
                 c.analyst=request.user
+        event="Etapa completada"
+        if c.stage=="firma_autoridad":
+            c.approval_route=approval_route(c.payload["amount"])
+            note=f"{APPROVAL_LABELS[c.approval_route]} · umbral configurado: {settings.SITRAH_APPROVAL_THRESHOLD_CLP} CLP"+(" · "+note if note else "")
         if c.stage=="contraloria":
+            c.approval_route=c.approval_route or approval_route(c.payload["amount"])
             c.decree=string(data,"decree","número de decreto",80)
+            if c.approval_observed and not note:
+                raise Invalid("Indica cómo se resolvió la observación antes de aprobar.")
+            c.approval_observed=False
+            c.approved_at=timezone.now()
+            event="Convenio aprobado · "+APPROVAL_LABELS[c.approval_route]
         dest=c.review_queue.pop(0) if c.review_queue else STAGES[INDEX[c.stage]+1][0]
-        record(c,request.user,"Etapa completada",note,dest)
+        record(c,request.user,event,note,dest)
     else:
         raise Invalid("Acción desconocida.")
     return JsonResponse({"id":c.pk,"version":c.version})
@@ -343,30 +458,41 @@ def upload(request,pk):
         version=int(request.POST.get("version",""))
     except ValueError:
         raise Invalid("Actualiza el expediente.")
-    require_current(request,c,{"version":version})
     kind=request.POST.get("kind","")
-    if kind not in STAGE_DOCS.get(c.stage,{}):
+    if kind==BANK_FORM:
+        if not can_upload_bank(c,profile(request)):
+            raise Invalid("Tu perfil no puede adjuntar el formulario bancario.",403)
+        if version!=c.version:
+            raise Invalid("El expediente cambió. Actualiza antes de continuar.",409)
+    else:
+        require_current(request,c,{"version":version})
+    stage_documents=STAGE_DOCS.get(c.stage,{}) | {BANK_FORM:"Formulario bancario firmado"}
+    if kind not in stage_documents:
         raise Invalid("Este documento no corresponde a la etapa.")
     part=None
-    if c.stage in ("boletas","pago"):
+    if kind!=BANK_FORM and c.stage in ("boletas","pago"):
         try:
             part=c.installments.get(pk=int(request.POST.get("installment","")),paid_on__isnull=True)
         except (ValueError,Installment.DoesNotExist):
             raise Invalid("Selecciona una cuota pendiente.")
+        if not (c.stage=="pago" and c.legacy_payment) and part!=active_installment(c):
+            raise Invalid("Selecciona la cuota que se está tramitando.")
+        if c.stage=="boletas" and kind not in payment_documents(c,part):
+            raise Invalid("El informe de labores corresponde a la última cuota.")
     f=request.FILES.get("file")
     if not f or len(request.FILES.getlist("file"))!=1:
         raise Invalid("Selecciona un PDF.")
     check_file(f)
     add_file(c,request.user,kind,f,part)
-    record(c,request.user,"Documento adjuntado: "+STAGE_DOCS[c.stage][kind]+(" · "+part.month if part else ""))
+    record(c,request.user,"Documento adjuntado: "+stage_documents[kind]+(" · "+part.month if part else ""))
     return JsonResponse({"id":c.pk},status=201)
 
 @api("GET")
 def bundle(request,pk):
     c=fetch(request,pk)
-    if profile(request).role!="personas" or INDEX.get(c.stage,99)<INDEX["elaboracion"]:
+    if profile(request).role!="personas" or (c.stage!="closed" and INDEX[c.stage]<INDEX["elaboracion"]):
         raise Invalid("La descarga conjunta se habilita a Gestión de Personas tras las visaciones.",403)
-    allowed=set(INITIAL_DOCS)|{"permiso","otros"}
+    allowed=set(INITIAL_DOCS)|{"permiso","declaracion","otros"}
     archive=SpooledTemporaryFile(max_size=1024*1024)
     try:
         with ZipFile(archive,"w") as out:
@@ -389,8 +515,11 @@ def bundle(request,pk):
 
 @api("GET")
 def download(request,pk):
-    d=Document.objects.filter(pk=pk,case__in=scope(profile(request))).first()
-    if not d or (profile(request).role in SPECIALTIES and d.kind not in ("memo","titulo")):
+    p=profile(request)
+    d=Document.objects.filter(pk=pk,case__in=scope(p,request.user)).select_related("case").first()
+    if not d or (p.role in SPECIALTIES and d.kind not in ("memo","titulo","experticia")):
+        raise Invalid("Documento no encontrado.",404)
+    if d.kind==BANK_FORM and not (bank_access(d.case,p) or p.role=="requirente"):
         raise Invalid("Documento no encontrado.",404)
     try:
         return FileResponse(d.file.open("rb"),as_attachment=True,filename=d.name,content_type="application/pdf",headers={"Cache-Control":"private, no-store"})
