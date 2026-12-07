@@ -71,7 +71,7 @@ export function TemporaryPassword({api,onChanged,onExit}) {
 
   return <main className="account-access">
     <header className="heading"><div><h1>Cambiar contraseña temporal</h1>
-      <p>Elige una contraseña personal para entrar a SITRAH.</p></div></header>
+      <p>Elige una contraseña personal para acceder al sistema.</p></div></header>
     <section className="panel pad" aria-label="Cambiar contraseña">
     <form className="action-form" onSubmit={submit}>
       <label className="field">Contraseña temporal<input name="current_password" type="password" autoComplete="current-password" required/></label>

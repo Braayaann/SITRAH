@@ -48,7 +48,15 @@ function Login({ctx,onLogin}){
   const [busy,setBusy] = useState(false);
   const [username,setUsername] = useState('');
   const [passwordVisible,setPasswordVisible] = useState(false);
+  const passwordInput = useRef(null);
   const passwordAction = passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+
+  function selectDemoAccount(role){
+    setUsername(role);
+    passwordInput.current.value='Sitrah-Demo-2026';
+    setPasswordVisible(false);
+    setMessage('');
+  }
 
   async function enter(event){
     event.preventDefault();
@@ -78,7 +86,7 @@ function Login({ctx,onLogin}){
     <section className="login-access" aria-labelledby="login-title">
       <div className="login-form">
         <img className="login-faculty-logo" src={facultyLogo} width="612" height="235" alt="Facultad de Filosofía y Humanidades, Universidad de Chile"/>
-        <p className="login-system"><strong>SITRAH</strong> · Sistema de Tramitación de Honorarios</p>
+        <p className="login-system">Sistema de Tramitación de Honorarios</p>
         <h2 id="login-title">Iniciar sesión</h2>
         <p className="login-intro">Ingresa con tu cuenta asignada.</p>
         <form onSubmit={enter}>
@@ -86,7 +94,7 @@ function Login({ctx,onLogin}){
           <div className="field">
             <label htmlFor="login-password">Contraseña</label>
             <div className="login-password-control">
-              <input id="login-password" name="password" type={passwordVisible?'text':'password'} autoComplete="current-password" required/>
+              <input id="login-password" ref={passwordInput} name="password" type={passwordVisible?'text':'password'} autoComplete="current-password" required/>
               <button className="login-password-toggle" type="button" aria-label={passwordAction} aria-controls="login-password"
                 title={passwordAction} onClick={()=>setPasswordVisible(visible=>!visible)}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -102,8 +110,8 @@ function Login({ctx,onLogin}){
         </form>
         {ctx.demo&&<details open className="login-demo">
           <summary>Cuentas de demostración</summary>
-          <p>Contraseña común: <code>Sitrah-Demo-2026</code></p>
-          <div className="demo-users">{Object.entries(ctx.roles).map(([role,label])=><button type="button" key={role} title={role} onClick={()=>setUsername(role)}>{label}</button>)}</div>
+          <p>Selecciona un perfil de prueba y presiona Ingresar.</p>
+          <div className="demo-users">{Object.entries(ctx.roles).map(([role,label])=><button type="button" key={role} title={role} onClick={()=>selectDemoAccount(role)}>{label}</button>)}</div>
         </details>}
       </div>
     </section>
@@ -125,11 +133,13 @@ function App(){
    catch(err){fail(err);return false}finally{mutationPending.current=false;setBusy(false)}
  }
  async function exit(){setError('');try{setCtx(await api('logout/','POST',{}));setRows([]);go('bandeja')}catch(err){fail(err)}}
- if(!ctx)return <div className="loading"><h1>SITRAH</h1>{error?<ErrorBox message={error}/>:<p>Cargando el sistema…</p>}</div>;
+ if(!ctx)return <div className="loading"><h1>Gestión de honorarios</h1>{error?<ErrorBox message={error}/>:<p>Cargando el sistema…</p>}</div>;
  if(!ctx.user)return <Login ctx={ctx} onLogin={setCtx}/>;
  if(ctx.user.must_change_password)return <TemporaryPassword api={api} onChanged={async()=>setCtx(await api('session/'))} onExit={exit}/>;
  const title={usuarios:'Gestión de usuarios',estadisticas:'Estadísticas',bandeja:'Bandeja de trabajo',solicitudes:'Solicitudes',flujo:'Flujo del proceso',formularios:'Formularios',nueva:'Nueva solicitud',detalle:'Expediente',corregir:'Corregir solicitud'}[page];
- return <div className="app"><aside className="side"><div className="side-brand"><div className="logo">S</div><div><strong>SITRAH</strong><small>CONVENIOS A HONORARIOS</small></div></div><div className="faculty">Facultad de Filosofía<br/>y Humanidades</div><div className="side-label">TRAMITACIÓN</div><nav>{nav.map(([id,icon,name])=><button key={id} className={page===id?'selected':''} onClick={()=>go(id)}><span>{icon}</span>{name}</button>)}{ctx.user.can_manage_users&&<><button className={page==='usuarios'?'selected':''} onClick={()=>go('usuarios')}><span>♙</span>Gestión de usuarios</button><button className={page==='estadisticas'?'selected':''} onClick={()=>go('estadisticas')}><span>▥</span>Estadísticas</button></>}{ctx.user.role==='requirente'&&ctx.intake_open&&<button className={page==='nueva'?'selected':''} onClick={()=>go('nueva')}><span>＋</span>Nueva solicitud</button>}</nav><div className="side-footer">UNIVERSIDAD DE CHILE<br/><span>Primera versión · SITRAH</span></div></aside>
+ return <div className="app"><aside className="side"><div className="side-brand">
+   <img src={facultyLogo} width="612" height="235" alt="Facultad de Filosofía y Humanidades, Universidad de Chile"/>
+ </div><div className="side-label">TRAMITACIÓN</div><nav>{nav.map(([id,icon,name])=><button key={id} className={page===id?'selected':''} onClick={()=>go(id)}><span>{icon}</span>{name}</button>)}{ctx.user.can_manage_users&&<><button className={page==='usuarios'?'selected':''} onClick={()=>go('usuarios')}><span>♙</span>Gestión de usuarios</button><button className={page==='estadisticas'?'selected':''} onClick={()=>go('estadisticas')}><span>▥</span>Estadísticas</button></>}{ctx.user.role==='requirente'&&ctx.intake_open&&<button className={page==='nueva'?'selected':''} onClick={()=>go('nueva')}><span>＋</span>Nueva solicitud</button>}</nav><div className="side-footer">UNIVERSIDAD DE CHILE<br/><span>Facultad de Filosofía y Humanidades</span></div></aside>
  <div className="workspace"><header><div>Gestión de honorarios <span className="slash">/</span> <b>{title}</b></div><div className="account"><span className="avatar">{ctx.user.name.slice(0,2).toUpperCase()}</span><span><b>{ctx.user.name}</b><small>{ctx.roles[ctx.user.role]}</small></span><button onClick={exit}>Salir</button></div></header>
  <main className="workspace-main">{ctx.demo&&<div className="demo"><span>●</span> Entorno de demostración <span>·</span> Utiliza solamente información ficticia</div>}<ErrorBox message={error}/>{notice&&<p className="notice" role="status">{notice}</p>}
  {['bandeja','solicitudes'].includes(page)&&<List key={page} ctx={ctx} rows={rows} inbox={page==='bandeja'} open={open} create={()=>go('nueva')} refresh={()=>refresh().catch(fail)}/>}
@@ -139,7 +149,7 @@ function App(){
  {page==='formularios'&&<Templates templates={ctx.templates||[]}/>}
  {['nueva','corregir'].includes(page)&&<Wizard key={page} ctx={ctx} item={page==='corregir'?item:null} busy={busy} submit={(data)=>mutate(page==='corregir'?'cases/'+item.id+'/correct/':'cases/',data,page==='corregir'?'Corrección enviada a la revisión correspondiente.':'Solicitud registrada y enviada a Secretaría DEA.')} cancel={()=>item?open(item.id):go('solicitudes')}/>}
  {page==='detalle'&&item&&<Detail key={item.id} ctx={ctx} c={item} busy={busy} error={error} back={()=>go('solicitudes')} reload={()=>open(item.id)} correct={()=>{setPage('corregir');setError('');setNotice('')}} action={(data)=>data instanceof FormData?mutate('cases/'+item.id+'/elaboration/',data,'Elaboración guardada. Los PDF están en Documentos.'):mutate('cases/'+item.id+'/action/',{version:item.version,...data},'Acción registrada.')} upload={(fd)=>{fd.set('version',item.version);return mutate('cases/'+item.id+'/documents/',fd,'Documento guardado.')}}/>}
- <footer>SITRAH <span>Facultad de Filosofía y Humanidades · Universidad de Chile</span></footer></main></div></div>
+ <footer><span>Facultad de Filosofía y Humanidades · Universidad de Chile</span></footer></main></div></div>
 }
 function Heading({title,sub,children}){return <div className="heading"><div><span className="eyebrow">CONVENIOS A HONORARIOS</span><h1>{title}</h1><p>{sub}</p></div><div>{children}</div></div>}
 const summaryIcons={

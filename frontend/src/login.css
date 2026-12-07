@@ -95,8 +95,6 @@
   font-size: .94rem;
 }
 
-.login-system strong { color: #213e52 }
-
 .login-form h2 {
   margin: 0 0 9px;
   font: normal clamp(2.45rem, 3.7vw, 3.6rem)/1.04 Georgia, serif;
