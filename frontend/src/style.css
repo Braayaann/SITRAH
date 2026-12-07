@@ -47,16 +47,40 @@
 .cancel-expediente:hover { background:#fff5f5 }
 .case-dialog .case-warning { padding:12px; background:#fff3df; color:#744500; border-radius:6px; margin:0 0 14px }
 .case-dialog .confirmar-cancelacion { background:#9a2d35; color:white; border-color:#9a2d35 }
-.elaboration-files { list-style:none; padding:0; margin:0; border-top:1px solid var(--border) }
-.elaboration-file { display:grid; grid-template-columns:32px minmax(0,1fr) auto; align-items:center; gap:9px; padding:12px 0; border-bottom:1px solid var(--border) }
-.elaboration-mark { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#edf2f7; color:#4c6479; font-size:.75rem; font-weight:700 }
-.elaboration-file.ready .elaboration-mark { background:#e7f4ec; color:#235d3a; font-size:1rem }
-.elaboration-file.ready .elaboration-status { color:#235d3a }
-.elaboration-file-info small { display:block; overflow-wrap:anywhere }
-.elaboration-file-actions { display:grid; justify-items:end }
-.elaboration-file-actions .link { padding:5px 3px }
-.elaboration-file-actions .quitar-pdf { color:#4c6479 }
-@media(max-width:420px) {
-  .elaboration-file { grid-template-columns:32px minmax(0,1fr) }
-  .elaboration-file-actions { grid-column:2; justify-items:start }
+.pdf-attachments {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.pdf-attachment {
+  display: grid;
+  grid-template-columns: 32px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 12px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #f9fbfd;
+  font-size: .9rem;
+}
+
+.pdf-attachment.ready { border-color: #b2d6bf; background: #f0f8f3 }
+.pdf-attachment-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #edf2f7; color: #4c6479; font-size: .75rem; font-weight: 700 }
+.pdf-attachment.ready .pdf-attachment-mark { background: #dcefe2; color: #235d3a; font-size: 1rem }
+.pdf-attachment-info { min-width: 0; overflow-wrap: anywhere }
+.pdf-attachment-info small { display: block; color: #4c6479 }
+.pdf-attachment.ready .pdf-attachment-status { color: #235d3a }
+.pdf-attachment-info .error { margin: 6px 0 0 }
+.pdf-attachment-actions { display: grid; gap: 3px; justify-items: end }
+.pdf-attachment-actions button { padding: 5px 3px }
+.pdf-attachment-actions .quitar-pdf { color: #4c6479 }
+
+@media (max-width: 420px) {
+  .pdf-attachment { grid-template-columns: 32px minmax(0,1fr) }
+  .pdf-attachment-actions { grid-column: 2; justify-items: start }
 }

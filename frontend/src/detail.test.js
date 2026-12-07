@@ -29,15 +29,30 @@ async function detailHarness(t) {
   const source = readFileSync(new URL('./main.jsx', import.meta.url), 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
     .replace(/^createRoot\(document.getElementById\('root'\)\).*;\r?$/m, '');
-  const {code} = await transformWithEsbuild(source, 'main.jsx', {jsx: 'transform'});
+  const attachmentSource = readFileSync(new URL('./PdfAttachment.jsx', import.meta.url), 'utf8')
+    .replace(/^import .*;\r?\n/gm, '')
+    .replace('export default function', 'function');
+  const {code} = await transformWithEsbuild(attachmentSource+'\n'+source, 'main.jsx', {jsx: 'transform'});
   const Detail = new Function('React', 'useState', 'useEffect', 'useRef',
     code + '\nreturn Detail;')(React, useState, useEffect, useRef);
   const noop = () => {};
-  return (ctx, c, busy = false, action = noop) => act(async () => {
+  return (ctx, c, busy = false, action = noop, upload = noop) => act(async () => {
     root.render(React.createElement(Detail, {
-      ctx, c, busy, back: noop, reload: noop, correct: noop, action, upload: noop,
+      ctx, c, busy, back: noop, reload: noop, correct: noop, action, upload,
     }));
   });
+}
+
+async function selectPdf(input,file){
+  await act(async()=>{
+    Object.defineProperty(input,'files',{value:[file],configurable:true});
+    input.dispatchEvent(new window.Event('change',{bubbles:true}));
+  });
+  const row=input.closest('.pdf-attachment');
+  for(let attempt=0;attempt<10&&row.textContent.includes('Comprobando PDF');attempt++){
+    await act(async()=>new Promise(resolve=>setImmediate(resolve)));
+  }
+  assert.doesNotMatch(row.textContent,/Comprobando PDF/);
 }
 
 test('budget updates keep one calculation form and remove it when the stage ends', async t => {
@@ -117,16 +132,13 @@ test('elaboration removes a prepared PDF immediately and sends the final selecti
 
   const input=document.querySelector('input[name="declaracion_consanguinidad"]');
   const file=new window.File(['%PDF-1.4'],'declaracion.pdf',{type:'application/pdf'});
-  const selectFile=async selected=>act(async()=>{
-    Object.defineProperty(input,'files',{value:[selected],configurable:true});
-    input.dispatchEvent(new window.Event('change',{bubbles:true}));
-  });
+  const selectFile=selected=>selectPdf(input,selected);
   await selectFile(new window.File(['texto'],'declaracion.txt',{type:'text/plain'}));
   assert.equal(complete().disabled,true);
-  assert.ok(input.closest('.elaboration-file').querySelector('[role="alert"]'));
+  assert.ok(input.closest('.pdf-attachment').querySelector('[role="alert"]'));
   await selectFile(file);
   assert.match(document.body.textContent,/3 de 3/);
-  const row=input.closest('.elaboration-file.ready');
+  const row=input.closest('.pdf-attachment.ready');
   assert.match(row.textContent,/Listo para guardar/);
   await act(async()=>row.querySelector('.quitar-pdf').click());
   assert.match(document.body.textContent,/2 de 3/);
@@ -248,4 +260,55 @@ test('history numbers events from the first action while keeping the newest firs
 
   await render(ctx,{...c,version:2,events:[{...event,action:'Etapa completada'},second,first]});
   assert.deepEqual(entries(),[['3','Etapa completada'],['2','Documento adjuntado'],['1','Solicitud ingresada']]);
+});
+
+test('bank and stage PDF controls mark a valid selection and preserve the separate upload payloads', async t => {
+  const render = await detailHarness(t);
+  const ctx={user:{role:'requirente'},roles:{},specialties:{},stages:[['boletas','Boleta e informe','requirente']]};
+  const c={id:12,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'boletas',
+    version:1,pending:true,bank:null,can_upload_bank:true,bank_form_present:false,data:{},
+    consultations:[],installments:[{id:3,month:'2026-12',amount:5000}],active_installment:3,
+    required_payment_documents:['certificado_cuota','boleta'],documents:[],events:[]};
+  const files=[];
+  await render(ctx,c,false,undefined,data=>files.push(data));
+  const button=label=>[...document.querySelectorAll('button')].find(b=>b.textContent===label);
+  const bank=button('Subir formulario firmado');
+  const stage=button('Subir documento');
+  assert.equal(bank.disabled,true);
+  assert.equal(stage.disabled,true);
+  const bankInput=bank.form.querySelector('[type=file]');
+  const stageInput=stage.form.querySelector('[type=file]');
+  await act(async()=>{
+    const kind=stage.form.querySelector('[name=kind]');
+    kind.value='boleta';
+    kind.dispatchEvent(new window.Event('change',{bubbles:true}));
+  });
+
+  await selectPdf(bankInput,new window.File(['texto sin cabecera'],'mal.pdf'));
+  assert.ok(bankInput.closest('.pdf-attachment').querySelector('[role=alert]'));
+  assert.equal(bank.disabled,true);
+  await selectPdf(bankInput,new window.File(['%PDF-1.4'],'banco.PDF'));
+  assert.match(bankInput.closest('.ready').textContent,/banco\.PDF.*Listo para guardar/);
+  await act(async()=>bankInput.closest('.ready').querySelector('.quitar-pdf').click());
+  assert.equal(bank.disabled,true);
+  assert.doesNotMatch(bank.form.textContent,/banco\.PDF/);
+  await selectPdf(bankInput,new window.File(['%PDF-1.4'],'banco.PDF'));
+  await selectPdf(stageInput,new window.File(['%PDF-1.4'],'boleta.pdf'));
+  assert.equal(files.length,0);
+  await act(async()=>bank.click());
+  await act(async()=>stage.click());
+  assert.equal(files[0].get('kind'),'formulario_bancario');
+  assert.equal(files[0].get('file').name,'banco.PDF');
+  assert.equal(files[1].get('kind'),'boleta');
+  assert.equal(files[1].get('installment'),'3');
+  assert.equal(files[1].get('file').name,'boleta.pdf');
+
+  await render(ctx,{...c,version:2,bank_form_present:true,documents:[
+    {kind:'formulario_bancario',name:'banco.PDF'},
+    {kind:'boleta',installment_id:3,name:'boleta.pdf'},
+    {kind:'boleta',installment_id:4,name:'otra-cuota.pdf'},
+  ]});
+  assert.match(button('Subir formulario firmado').form.querySelector('.ready').textContent,/banco\.PDF.*PDF guardado/);
+  assert.match(button('Subir documento').form.querySelector('.ready').textContent,/boleta\.pdf.*PDF guardado/);
+  assert.doesNotMatch(button('Subir documento').form.textContent,/otra-cuota/);
 });
