@@ -10,6 +10,31 @@
   background: linear-gradient(170deg, #183c56, #132d44 72%);
 }
 
+/* Keep the original colors of the shield and place the lettering and star in ivory. */
+.side-brand {
+  --shield-right: 19.5%;
+  --shield-top: 38.3%;
+  position: relative;
+  flex: none;
+  margin: 6px 5px 25px;
+}
+
+.side-brand img {
+  display: block;
+  width: 100%;
+  height: auto;
+  clip-path: inset(var(--shield-top) calc(100% - var(--shield-right)) 0 0);
+}
+
+.side-brand::after {
+  position: absolute;
+  inset: 0;
+  background: #f5f9fd;
+  mask: url('./assets/logo-facultad-filosofia.png') center / 100% 100% no-repeat;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, var(--shield-right) 100%, var(--shield-right) var(--shield-top), 0 var(--shield-top));
+  content: '';
+}
+
 .app .side nav button { border-radius: 8px }
 .app .side nav button.selected { background: #ffffff23 }
 .app .workspace > header { border-bottom-color: var(--border) }
@@ -98,6 +123,7 @@
 }
 
 @media (max-width: 740px) {
+  .side-brand { width: min(100%, 178px); margin: 3px 0 5px }
   .app .heading, .account-access .heading { flex-wrap: wrap; align-items: flex-start }
   .app .stats { gap: 8px }
   .app .stat { padding: 12px }
