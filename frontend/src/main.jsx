@@ -11,6 +11,7 @@ import Wizard from './RequestWizard.jsx';
 import PdfAttachment from './PdfAttachment.jsx';
 import UserManagement,{TemporaryPassword} from './UserManagement.jsx';
 import StatisticsDashboard from './StatisticsDashboard.jsx';
+import MyProfile,{Recovery,readRecoveryLink} from './AccountSelfService.jsx';
 
 let csrf='';
 const CLP=n=>n==null?'Por calcular':new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(n||0);
@@ -45,6 +46,7 @@ const nameOf=(ctx,code)=>ctx.stages.find(s=>s[0]===code)?.[1]||'Cerrado';
 function ErrorBox({message}){return message?<p className="error" role="alert">{message}</p>:null}
 function Field({label,children,wide=false}){return <label className={wide?'field wide':'field'}>{label}{children}</label>}
 function Login({ctx,onLogin}){
+  const [forgot,setForgot]=useState(false);
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [username,setUsername] = useState('');
@@ -73,6 +75,7 @@ function Login({ctx,onLogin}){
     }
   }
 
+  if(forgot)return <Recovery api={api} onBack={()=>setForgot(false)}/>;
   return <main className="login-page">
     <section className="login-brand" aria-labelledby="login-faculty">
       <img className="login-photo" src={facultyPhoto}
@@ -109,6 +112,7 @@ function Login({ctx,onLogin}){
           <ErrorBox message={message}/>
           <button className="primary login-submit" type="submit" disabled={busy}>{busy?'Ingresando…':'Ingresar'}<span aria-hidden="true">→</span></button>
         </form>
+        <button className="link recovery-link" type="button" onClick={()=>setForgot(true)}>Olvidé mi contraseña</button>
         {ctx.demo&&<details open className="login-demo">
           <summary>Cuentas de demostración</summary>
           <p>Selecciona un perfil de prueba y presiona Ingresar.</p>
@@ -119,6 +123,8 @@ function Login({ctx,onLogin}){
   </main>;
 }
 function App(){
+ const [recovery,setRecovery]=useState(readRecoveryLink);
+ useEffect(()=>{if(recovery)window.history.replaceState(null,'',window.location.pathname+window.location.search)},[]);
  const [ctx,setCtx]=useState(null),[page,setPage]=useState('bandeja'),[rows,setRows]=useState([]),[item,setItem]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const mutationPending=useRef(false);
  async function refresh(){setRows((await api('cases/')).cases)}
@@ -135,19 +141,21 @@ function App(){
  }
  async function exit(){setError('');try{setCtx(await api('logout/','POST',{}));setRows([]);go('bandeja')}catch(err){fail(err)}}
  if(!ctx)return <div className="loading"><h1>Gestión de honorarios</h1>{error?<ErrorBox message={error}/>:<p>Cargando el sistema…</p>}</div>;
+ if(recovery)return <Recovery api={api} link={recovery} onBack={async()=>{setRecovery(null);await exit()}}/>;
  if(!ctx.user)return <Login ctx={ctx} onLogin={setCtx}/>;
  if(ctx.user.must_change_password)return <TemporaryPassword api={api} onChanged={async()=>setCtx(await api('session/'))} onExit={exit}/>;
- const title={usuarios:'Gestión de usuarios',estadisticas:'Estadísticas',bandeja:'Bandeja de trabajo',solicitudes:'Solicitudes',flujo:'Flujo del proceso',formularios:'Formularios',nueva:'Nueva solicitud',detalle:'Expediente',corregir:'Corregir solicitud'}[page];
+ const title={perfil:'Mi perfil',usuarios:'Gestión de usuarios',estadisticas:'Estadísticas',bandeja:'Bandeja de trabajo',solicitudes:'Solicitudes',flujo:'Flujo del proceso',formularios:'Formularios',nueva:'Nueva solicitud',detalle:'Expediente',corregir:'Corregir solicitud'}[page];
  return <div className="app"><aside className="side"><div className="side-brand">
    <img src={facultyLogo} width="612" height="235" alt="Facultad de Filosofía y Humanidades, Universidad de Chile"/>
  </div><div className="side-label">TRAMITACIÓN</div><nav>{nav.map(([id,icon,name])=><button key={id} className={page===id?'selected':''} onClick={()=>go(id)}><span>{icon}</span>{name}</button>)}{ctx.user.can_manage_users&&<><button className={page==='usuarios'?'selected':''} onClick={()=>go('usuarios')}><span>♙</span>Gestión de usuarios</button><button className={page==='estadisticas'?'selected':''} onClick={()=>go('estadisticas')}><span>▥</span>Estadísticas</button></>}{ctx.user.role==='requirente'&&ctx.intake_open&&<button className={page==='nueva'?'selected':''} onClick={()=>go('nueva')}><span>＋</span>Nueva solicitud</button>}</nav><div className="side-footer">UNIVERSIDAD DE CHILE<br/><span>Facultad de Filosofía y Humanidades</span></div></aside>
- <div className="workspace"><header><div>Gestión de honorarios <span className="slash">/</span> <b>{title}</b></div><div className="account"><span className="avatar">{ctx.user.name.slice(0,2).toUpperCase()}</span><span><b>{ctx.user.name}</b><small>{ctx.roles[ctx.user.role]}</small></span><button onClick={exit}>Salir</button></div></header>
+ <div className="workspace"><header><div>Gestión de honorarios <span className="slash">/</span> <b>{title}</b></div><div className="account"><span className="avatar">{ctx.user.name.slice(0,2).toUpperCase()}</span><span><b>{ctx.user.name}</b><small>{ctx.roles[ctx.user.role]}</small></span><button onClick={()=>go('perfil')}>Mi perfil</button><button onClick={exit}>Salir</button></div></header>
  <main className="workspace-main">{ctx.demo&&<div className="demo"><span>●</span> Entorno de demostración <span>·</span> Utiliza solamente información ficticia</div>}<ErrorBox message={error}/>{notice&&<p className="notice" role="status">{notice}</p>}
  {['bandeja','solicitudes'].includes(page)&&<List key={page} ctx={ctx} rows={rows} inbox={page==='bandeja'} open={open} create={()=>go('nueva')} refresh={()=>refresh().catch(fail)}/>}
  {page==='flujo'&&<Flow ctx={ctx}/>}
  {page==='usuarios'&&ctx.user.can_manage_users&&<UserManagement api={api} roles={ctx.roles} stamp={stamp}/>}
  {page==='estadisticas'&&ctx.user.can_manage_users&&<StatisticsDashboard api={api} stages={ctx.stages} stamp={stamp}/>}
  {page==='formularios'&&<Templates templates={ctx.templates||[]}/>}
+ {page==='perfil'&&<MyProfile api={api} roles={ctx.roles} onSaved={async()=>setCtx(await api('session/'))}/>}
  {['nueva','corregir'].includes(page)&&<Wizard key={page} ctx={ctx} item={page==='corregir'?item:null} busy={busy} submit={(data)=>mutate(page==='corregir'?'cases/'+item.id+'/correct/':'cases/',data,page==='corregir'?'Corrección enviada a la revisión correspondiente.':'Solicitud registrada y enviada a Secretaría DEA.')} cancel={()=>item?open(item.id):go('solicitudes')}/>}
  {page==='detalle'&&item&&<Detail key={item.id} ctx={ctx} c={item} busy={busy} error={error} back={()=>go('solicitudes')} reload={()=>open(item.id)} correct={()=>{setPage('corregir');setError('');setNotice('')}} action={(data)=>data instanceof FormData?mutate('cases/'+item.id+'/elaboration/',data,'Elaboración guardada. Los PDF están en Documentos.'):mutate('cases/'+item.id+'/action/',{version:item.version,...data},'Acción registrada.')} upload={(fd)=>{fd.set('version',item.version);return mutate('cases/'+item.id+'/documents/',fd,'Documento guardado.')}}/>}
  <footer><span>Facultad de Filosofía y Humanidades · Universidad de Chile</span></footer></main></div></div>

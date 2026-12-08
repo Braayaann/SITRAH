@@ -1,0 +1,10 @@
+.recovery-page{max-width:680px;margin:6vh auto;padding:24px}
+.recovery-page h1{font-size:1.8rem;color:#203e56}
+.recovery-page .action-form{margin:24px 0}
+.recovery-link{margin-top:16px;min-height:44px}
+.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+.profile-grid .action-form{display:flex;flex-direction:column;gap:16px}
+.profile-grid dl{display:grid;grid-template-columns:145px minmax(0,1fr);gap:12px;margin-top:28px}
+.profile-grid dt{font-weight:600;color:#526777}
+.profile-grid dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:900px){.profile-grid{grid-template-columns:1fr}.recovery-page{margin:2vh auto;padding:16px}}

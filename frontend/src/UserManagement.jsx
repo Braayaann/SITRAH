@@ -119,7 +119,7 @@ export default function UserManagement({api,roles,stamp}) {
       const path=selected?'manage/accounts/'+selected.id+'/':'manage/accounts/';
       const payload=selected ? action==='reset_password'
         ? {action,before:stateOf(selected),password:values.password}
-        : {action,before:stateOf(selected),role:details.role,unit:details.unit,active:values.active==='true'}
+        : {action,before:stateOf(selected),role:details.role,unit:details.unit,active:values.active==='true',email:values.email}
         : details;
       const updated=await api(path,'POST',payload);
       setData(current=>({...current,accounts:[...current.accounts.filter(account=>account.id!==updated.id),updated]
@@ -147,7 +147,7 @@ export default function UserManagement({api,roles,stamp}) {
     setError('');
   }
 
-  const describe=state=>[
+  const describe=state=>state.email!==undefined?state.email||'Sin correo registrado':[
     roles[state.role],data.units.find(unit=>unit.id===state.unit)?.name,
     state.active?'Activa':'Desactivada',
   ].filter(Boolean).join(' · ');
@@ -165,6 +165,7 @@ export default function UserManagement({api,roles,stamp}) {
       {selected&&<section className="panel pad" key={JSON.stringify([selected.id,stateOf(selected)])}>
         <h2>Editar acceso de {selected.name}</h2>
         <form className="action-form" onSubmit={event=>save(event,'update')}>
+          <label className="field">Correo de recuperación<input name="email" type="email" maxLength={254} defaultValue={selected.email} required/></label>
           <RoleFields account={selected} roles={roles} units={data.units}/>
           <label className="field">Acceso
             <select name="active" defaultValue={String(selected.active)}>

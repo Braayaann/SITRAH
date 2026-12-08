@@ -34,6 +34,9 @@ services:
       DJANGO_HTTPS: ${DJANGO_HTTPS:-0}
       SITRAH_FOLIO_PREFIX: ${SITRAH_FOLIO_PREFIX:-CH}
       SITRAH_TEMPLATES_ROOT: /app/plantillas
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      SITRAH_PUBLIC_URL: ${SITRAH_PUBLIC_URL:-}
     volumes:
       - documentos:/app/media
       - ${SITRAH_TEMPLATES_DIR:-./plantillas}:/app/plantillas:ro

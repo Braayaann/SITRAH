@@ -666,7 +666,7 @@ class ReleaseMigrationTest(TransactionTestCase):
         from django.db.migrations.executor import MigrationExecutor
 
         before = [("tramites","0004_retire_extension_consultations")]
-        current = [("tramites","0007_case_exceeds_20_utm")]
+        current = [("tramites","0008_recovery_throttle")]
         executor = MigrationExecutor(connection)
         executor.migrate(before)
         try:

@@ -115,7 +115,7 @@ def sign_in(request):
     login(request,user)
     return JsonResponse(context(request))
 
-@api("POST",allow_temporary=True)
+@api("POST",auth=False)
 def sign_out(request):
     logout(request)
     return JsonResponse(context(request))

@@ -28,6 +28,12 @@ class AccountEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class RecoveryThrottle(models.Model):
+    key = models.CharField(max_length=64, primary_key=True)
+    started_at = models.DateTimeField(default=timezone.now)
+    attempts = models.PositiveIntegerField(default=0)
+
+
 class AnnualSequence(models.Model):
     year = models.PositiveIntegerField(primary_key=True)
     last = models.PositiveIntegerField(default=0)

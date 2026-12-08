@@ -144,6 +144,19 @@ def edit_account(request,pk):
         if type(active) is not bool:
             raise Invalid("Indica si la cuenta debe quedar habilitada.")
         target.role, target.unit_id = role, unit
+        if "email" in data:
+            email=string(data,"email","correo registrado",254)
+            from django.core.validators import validate_email
+            try:
+                validate_email(email)
+            except ValidationError:
+                raise Invalid("Ingresa un correo válido.")
+            if email!=target.user.email:
+                previous_email=target.user.email
+                target.user.email=email
+                target.user.save(update_fields=["email"])
+                AccountEvent.objects.create(actor=request.user,account=target.user,action="Correo de recuperación actualizado",
+                    changes={"before":{"email":previous_email},"after":{"email":email}})
         if target.user.is_active != active:
             target.user.is_active = active
             target.user.save(update_fields=["is_active"])
@@ -177,11 +190,15 @@ def change_password(request):
     if not user.is_active or not user.check_password(previous):
         raise Invalid("La contraseña actual no es correcta.",403)
     password = new_password(data,user)
+    if "confirmation" in data and password!=data["confirmation"]:
+        raise Invalid("Las contraseñas nuevas no coinciden.")
     if previous == password:
         raise Invalid("Elige una contraseña distinta de la anterior.")
     user.set_password(password)
     user.save(update_fields=["password"])
     current.must_change_password=False
     current.save(update_fields=["must_change_password"])
+    revoke_sessions(user)
     update_session_auth_hash(request,user)
+    AccountEvent.objects.create(actor=user,account=user,action="Contraseña personal actualizada")
     return JsonResponse({"changed":True})

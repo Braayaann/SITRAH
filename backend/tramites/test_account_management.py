@@ -70,7 +70,7 @@ class AccountManagementTests(TestCase):
         self.assertEqual(response.status_code,200,response.content)
         self.assertFalse(new.get("/api/session/").json()["user"]["must_change_password"])
         self.assertEqual(new.get("/api/cases/").status_code,200)
-        self.assertEqual(AccountEvent.objects.get(account=user).actor,self.manager)
+        self.assertEqual(AccountEvent.objects.get(account=user,action="Cuenta creada").actor,self.manager)
 
     def test_privileged_accounts_are_protected_even_with_a_direct_request(self):
         self.client.force_login(self.manager)

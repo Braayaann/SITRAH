@@ -7,6 +7,7 @@ Si te estás incorporando al equipo, empieza por la [guía de incorporación](GU
 ## Versión candidata · Reunión DEA de diciembre
 
 - [Manual de usuario y capacitación](docs/MANUAL-USUARIO.md)
+- [Recuperación por Gmail y Mi perfil](docs/RECUPERACION-Y-PERFIL.md)
 - [Pruebas de aceptación con funcionarios](docs/UAT-DEA.md)
 - [Manual técnico, despliegue y rollback](docs/DESPLIEGUE-FACULTAD.md)
 

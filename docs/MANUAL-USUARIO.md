@@ -1,5 +1,11 @@
 # Manual de usuario SITRAH
 
+## Mi perfil y recuperación de contraseña
+
+En el encabezado, **Mi perfil** permite editar nombre y apellidos, consultar correo, rol y unidad, y cambiar la contraseña ingresando la actual. El correo de recuperación lo actualiza el administrador desde Gestión de usuarios. Al cambiar tu contraseña se cierran las otras sesiones.
+
+Si olvidaste la contraseña, selecciona **Olvidé mi contraseña** en el acceso e ingresa el correo registrado. Abre el enlace recibido, define y confirma una contraseña de al menos 12 caracteres y vuelve a iniciar sesión. El enlace vence en una hora y no se puede reutilizar después del cambio. Revisa Spam si el correo no llega. Esta función requiere que TI configure el envío Gmail; ver [configuración y pruebas](RECUPERACION-Y-PERFIL.md).
+
 ## Entrar y seguir un convenio
 
 Ingresa con tu cuenta personal. En **Bandeja de trabajo** aparecen los expedientes que requieren una acción de tu perfil. En **Solicitudes** puedes buscar por folio, prestador, unidad, convenio o decreto, y filtrar por etapa o estado. El expediente muestra el avance de las 12 etapas, la documentación autorizada y el historial de acciones.

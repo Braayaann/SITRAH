@@ -39,3 +39,15 @@ if os.getenv("DJANGO_HTTPS", "0") == "1":
 
 SITRAH_FOLIO_PREFIX = os.getenv("SITRAH_FOLIO_PREFIX", "CH")
 SITRAH_TEMPLATES_ROOT = os.getenv("SITRAH_TEMPLATES_ROOT", "")
+
+# Gmail SMTP: las credenciales se configuran en el entorno, nunca en el repositorio.
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+EMAIL_TIMEOUT = 10
+SITRAH_PUBLIC_URL = os.getenv('SITRAH_PUBLIC_URL', '')
+PASSWORD_RESET_TIMEOUT = 3600
