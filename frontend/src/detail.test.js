@@ -55,6 +55,45 @@ async function selectPdf(input,file){
   assert.doesNotMatch(row.textContent,/Comprobando PDF/);
 }
 
+test('budget requires a yes/no classification and submits real booleans', async t => {
+  const renderDetail = await detailHarness(t);
+  const ctx = {user:{role:'direccion_dea'},specialties:{},roles:{direccion_dea:'Dirección DEA'},
+    stages:[['presupuesto','Presupuesto','direccion_dea']]};
+  const c = {id:1,number:'PRUEBA-UTM',unit:'Unidad ficticia',provider:'Prestador ficticio',
+    category:'Otras actividades',stage:'presupuesto',version:1,pending:true,amount:2001,
+    data:{},bank:null,installments:[],documents:[],events:[],consultations:[]};
+  const calls=[];
+  await renderDetail(ctx,c,false,data=>calls.push(data));
+  const select=[...document.querySelectorAll('select')].find(el=>el.closest('label').textContent.includes('¿Es mayor a 20 UTM?'));
+  assert.ok(select);
+  assert.equal(select.required,true);
+  assert.equal(select.value,'');
+  assert.equal(select.checkValidity(),false);
+  for (const [value,expected] of [['no',false],['yes',true]]) {
+    await act(async()=>{select.value=value;select.dispatchEvent(new window.Event('change',{bubbles:true}));});
+    await act(async()=>{select.form.requestSubmit();});
+    assert.equal(calls.at(-1).exceeds_20_utm,expected);
+  }
+  const operation=[...select.form.querySelectorAll('select')].find(el=>el!==select);
+  await act(async()=>{operation.value='return';operation.dispatchEvent(new window.Event('change',{bubbles:true}));});
+  assert.equal([...document.querySelectorAll('select')].some(el=>el.closest('label').textContent.includes('¿Es mayor a 20 UTM?')),false);
+});
+
+test('DEA can classify an existing case without advancing its current stage', async t => {
+  const renderDetail=await detailHarness(t);
+  const ctx={user:{role:'direccion_dea'},specialties:{},roles:{personas:'Gestión de Personas'},stages:[['firma_autoridad','Firma de autoridad','personas']]};
+  const c={id:1,number:'PRUEBA-ANTERIOR',unit:'Unidad',provider:'Ficticio',stage:'firma_autoridad',version:1,
+    pending:false,can_classify_approval:true,data:{},bank:null,installments:[],documents:[],events:[],consultations:[]};
+  const calls=[];
+  await renderDetail(ctx,c,false,data=>calls.push(data));
+  const select=document.querySelector('select');
+  const button=[...document.querySelectorAll('button')].find(el=>el.textContent==='Guardar clasificación');
+  assert.equal(button.disabled,true);
+  await act(async()=>{select.value='no';select.dispatchEvent(new window.Event('change',{bubbles:true}));});
+  await act(async()=>{select.form.requestSubmit();});
+  assert.deepEqual(calls,[{action:'classify_approval',exceeds_20_utm:false}]);
+});
+
 test('budget updates keep one calculation form and remove it when the stage ends', async t => {
   const renderDetail = await detailHarness(t);
   const ctx = {

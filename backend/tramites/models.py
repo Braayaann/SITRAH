@@ -36,6 +36,7 @@ class Case(models.Model):
     folio = models.CharField(max_length=40, null=True, unique=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     approval_route = models.CharField(max_length=20, blank=True)
+    exceeds_20_utm = models.BooleanField(null=True, blank=True)
     approval_observed = models.BooleanField(default=False)
     approved_at = models.DateTimeField(null=True, blank=True)
     legacy_payment = models.BooleanField(default=False)

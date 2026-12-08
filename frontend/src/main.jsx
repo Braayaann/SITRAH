@@ -281,7 +281,9 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
    {c.analyst&&<div><dt>Analista asignado</dt><dd>{c.analyst}</dd></div>}
    {c.active_installment&&<div><dt>Cuota en trámite</dt><dd>{c.installments.find(i=>i.id===c.active_installment)?.month||'Por registrar'}</dd></div>}
  </dl>
- {c.pending&&['firma_autoridad','contraloria'].includes(c.stage)&&c.approval_configured===false&&!c.approval_route&&<p className="tip">La clasificación está pendiente de configuración institucional.</p>}
+ {c.approval_route&&<p className="tip">{typeof c.exceeds_20_utm==='boolean'?`¿Es mayor a 20 UTM? ${c.exceeds_20_utm?'Sí':'No'}. `:''}Vía de aprobación: {approvalLabel[c.approval_route]}.</p>}
+ {['firma_autoridad','contraloria'].includes(c.stage)&&!c.approval_route&&<p className="tip">Dirección DEA debe completar la clasificación de 20 UTM para continuar.</p>}
+ {c.can_classify_approval&&<PendingApproval key={'approval:'+c.version} busy={busy} action={action}/>}
  {c.pending&&c.stage==='elaboracion'&&!c.analyst&&<p><button disabled={busy} onClick={()=>action({action:'claim'})}>Tomar expediente</button></p>}
  {c.stage==='boletas'&&c.decree&&<p className="tip">Usa el decreto <strong>{c.decree}</strong> como referencia de la boleta.</p>}
  {c.payment_return_note&&<p className="tip">{c.payment_return_note}</p>}
@@ -475,7 +477,15 @@ function StageAttachments({c,busy,upload}){
   </>;
 }
 
+function ApprovalQuestion({value,change}){
+ return <Field label="¿Es mayor a 20 UTM?"><select required value={value} onChange={e=>change(e.target.value)}><option value="">Selecciona Sí o No</option><option value="yes">Sí</option><option value="no">No</option></select><small>Considera el monto bruto total del convenio. Sí: Contraloría. No (menor o igual a 20 UTM): aprobación interna.</small></Field>;
+}
+function PendingApproval({busy,action}){
+ const [value,setValue]=useState('');
+ return <form className="action-form" onSubmit={e=>{e.preventDefault();action({action:'classify_approval',exceeds_20_utm:value==='yes'})}}><h3>Clasificación pendiente de 20 UTM</h3><p className="tip">Completa la clasificación para que el expediente pueda continuar desde su etapa actual.</p><ApprovalQuestion value={value} change={setValue}/><button disabled={busy||!value}>Guardar clasificación</button></form>;
+}
 function Actions({ctx,c,busy,correct,action}){
+ const [exceeds,setExceeds]=useState(c.exceeds_20_utm===true?'yes':c.exceeds_20_utm===false?'no':'');
  const [operation,setOperation]=useState('advance'), [note,setNote]=useState(''), [specialty,setSpecialty]=useState(''), [number,setNumber]=useState(''), [decision,setDecision]=useState('approved'), [part,setPart]=useState(''), [day,setDay]=useState(today()),[bankVerified,setBankVerified]=useState(false);
  const isSpecial=ctx.user.role in ctx.specialties;
  const q=c.consultations.find(x=>x.decision==='pending'&&x.specialty===ctx.user.role);
@@ -485,9 +495,10 @@ function Actions({ctx,c,busy,correct,action}){
  if(c.stage==='elaboracion')return <Elaboration c={c} busy={busy} action={action}/>;
  if(c.stage==='intake')return <><p className="tip">{c.events.find(e=>e.destination==='intake')?.note||'Revisa las observaciones del historial.'}</p><button className="primary" onClick={correct}>Editar y reenviar</button></>;
  return <>
- <form className="action-form" onSubmit={e=>{e.preventDefault();action({action:isSpecial?'reply':c.stage==='pago'?'pay':operation,note,specialty,agreement:number,decree:number,decision,consultation:q?.id,installment:Number(part),paid_on:day,bank_verified:bankVerified})}}>
+ <form className="action-form" onSubmit={e=>{e.preventDefault();action({action:isSpecial?'reply':c.stage==='pago'?'pay':operation,note,specialty,agreement:number,decree:number,decision,consultation:q?.id,installment:Number(part),paid_on:day,bank_verified:bankVerified,...(c.stage==='presupuesto'&&operation==='advance'?{exceeds_20_utm:exceeds==='yes'}:{})})}}>
  {isSpecial?<><p className="tip">{q?.question}</p><Field label="Respuesta"><select value={decision} onChange={e=>setDecision(e.target.value)}><option value="approved">Dar visto bueno</option><option value="observed">Responder con observaciones</option></select></Field></>:c.stage==='pago'?<><Field label="Cuota pagada"><select required value={part} onChange={e=>setPart(e.target.value)}><option value="">Selecciona el mes</option>{remaining.map(i=><option key={i.id} value={i.id}>{i.month} · {CLP(i.amount)}</option>)}</select></Field><Field label="Fecha de pago"><input required type="date" max={today()} value={day} onChange={e=>setDay(e.target.value)}/></Field><Field label="Confirmo que verifiqué el formulario bancario firmado"><input type="checkbox" required checked={bankVerified} onChange={e=>setBankVerified(e.target.checked)}/></Field></>:<Field label="Acción"><select value={operation} onChange={e=>setOperation(e.target.value)}><option value="advance">{c.stage==='contraloria'?'Registrar aprobación':returning?'Dar visto bueno y avanzar':'Completar etapa'}</option>{observe&&<option value="observe_approval">Registrar observación de Contraloría</option>}{returning&&<option value="return">Devolver con observaciones</option>}{c.stage==='academica'&&<option value="consult">Solicitar aprobación a otra dirección</option>}</select></Field>}
  {operation==='consult'&&<Field label="Dirección consultada"><select required value={specialty} onChange={e=>setSpecialty(e.target.value)}><option value="">Selecciona</option>{Object.entries(ctx.specialties).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field>}
+ {c.stage==='presupuesto'&&operation==='advance'&&<ApprovalQuestion value={exceeds} change={setExceeds}/>}
  {operation==='advance'&&['elaboracion','contraloria'].includes(c.stage)&&<Field label={c.stage==='elaboracion'?'Número de convenio':'Número de decreto'}><input required maxLength="80" value={number} onChange={e=>setNumber(e.target.value)}/></Field>}
  <Field label={operation==='consult'?'¿Qué debe revisar?':'Observación'}><textarea rows="3" maxLength="2000" required={['return','consult','observe_approval'].includes(operation)||c.approval_observed&&operation==='advance'||isSpecial&&decision==='observed'} value={note} onChange={e=>setNote(e.target.value)}/></Field><button className="primary" disabled={busy}>{busy?'Guardando…':isSpecial?'Registrar respuesta':c.stage==='pago'?'Registrar pago':'Confirmar acción'}</button></form></>
 }

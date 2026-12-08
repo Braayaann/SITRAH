@@ -29,24 +29,10 @@ def next_folio():
     return f"{prefix}/{serial:04d}/{year}"
 
 
-def approval_policy():
-    threshold = str(settings.SITRAH_APPROVAL_THRESHOLD_CLP)
-    equality = settings.SITRAH_APPROVAL_EQUAL_ROUTE
-    if re.fullmatch(r"[1-9][0-9]{0,11}", threshold) and equality in ("internal", "comptroller"):
-        return int(threshold), equality
-    return None
-
-
-def approval_route(amount):
-    policy = approval_policy()
-    if policy is None:
-        raise Invalid("Falta configurar el umbral de aprobación y el tratamiento del monto exacto.", 409)
-    limit, equality = policy
-    if not amount:
-        raise Invalid("Registra el monto bruto antes de clasificar la aprobación.")
-    if amount == limit:
-        return equality
-    return "comptroller" if amount > limit else "internal"
+def approval_route(exceeds_20_utm):
+    if type(exceeds_20_utm) is not bool:
+        raise Invalid("Dirección DEA debe indicar si el monto bruto total es mayor a 20 UTM.", 409)
+    return "comptroller" if exceeds_20_utm else "internal"
 
 
 def payment_documents(case, installment):

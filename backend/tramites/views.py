@@ -15,7 +15,7 @@ from django.http import FileResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
 from .flow import STAGES, SPECIALTIES, ROLES, REVIEW, STAGE_DOCS, INITIAL_DOCS
-from .release_workflow import TEMPLATES, approval_policy, approval_route, next_folio, payment_documents
+from .release_workflow import TEMPLATES, approval_route, next_folio, payment_documents
 from .models import Case, Consultation, Document, Event, Installment, Profile, Unit
 from .validation import Invalid, string, read_date, validate_payload, intake_files, check_file, validate_bank, validate_finance, TEACHING, TEACHING_HOURS
 
@@ -141,6 +141,16 @@ def can_act(c,p):
         return c.stage=="academica" and c.consultations.filter(specialty=p.role,decision="pending").exists()
     return STAGE_ROLES.get(c.stage)==p.role
 
+def can_classify_approval(c,p):
+    # Permite completar expedientes anteriores que ya superaron presupuesto.
+    return (p.role=="direccion_dea" and not (c.cancelled_at or c.closed_at or c.approved_at or c.approval_route)
+            and c.stage in ("academica","decanato","elaboracion","firma_prestador","firma_autoridad","contraloria"))
+
+def classify_approval(c,value):
+    c.approval_route=approval_route(value)
+    c.exceeds_20_utm=value
+    return "Monto bruto total mayor a 20 UTM: "+("Sí" if value else "No (menor o igual)")+" · "+APPROVAL_LABELS[c.approval_route]
+
 def bank_access(c,p):
     return p.role in BANK_EDITORS or (p.role=="contabilidad" and bool(c.decree))
 
@@ -212,11 +222,7 @@ def detail(request,pk):
     bank_visible=bank_access(c,p)
     part=active_installment(c) if not special and c.stage in ("boletas","contabilidad","pago") else None
     required_payment = sorted(payment_documents(c,part)) if part else []
-    policy=approval_policy()
-    # Expedientes que ya estaban en etapa 9 antes de la actualización.
     route=c.approval_route
-    if not route and policy and c.stage=="contraloria" and c.payload.get("amount"):
-        route=approval_route(c.payload["amount"])
     last_transition=c.events.exclude(origin=F("destination")).order_by("-id").first() if c.stage=="boletas" else None
     out=summary(c,p)|{"data":payload,"version":c.version,"review_queue":c.review_queue,
         "analyst":(c.analyst.get_full_name() or c.analyst.username) if c.analyst_id and not special else None,
@@ -224,7 +230,8 @@ def detail(request,pk):
         "can_upload_bank":can_upload_bank(c,p),"bank_form_present":(bank_visible or p.role=="requirente") and docs.filter(kind=BANK_FORM).exists(),
         "can_cancel":p.role=="personas" and not (c.cancelled_at or c.closed_at) and not c.installments.filter(paid_on__isnull=False).exists(),
         "can_recover":p.role=="personas" and bool(c.cancelled_at),
-        "approval_configured":bool(policy),"approval_route":route,
+        "exceeds_20_utm":c.exceeds_20_utm,"approval_route":route,
+        "can_classify_approval":can_classify_approval(c,p),
         "payment_return_note":last_transition.note if last_transition and last_transition.action=="Respaldos devueltos a la unidad" else None,
         "valid_stage_document_kinds":list(relevant_documents(c).filter(
             installment__isnull=True,kind__in=STAGE_DOCS["elaboracion"],
@@ -267,6 +274,8 @@ def correct(request,pk):
     redo=set(previous)
     if finance_changed:
         redo.add("presupuesto")
+        c.exceeds_20_utm=None
+        c.approval_route=""
     if academic_changed:
         redo.add("academica")
     if request.FILES or changed - (FINANCIAL|ACADEMIC) or changed & {"provider","identifier","identity_type"}:
@@ -282,6 +291,7 @@ def correct(request,pk):
         queue=[STAGES[1][0]]
         c.documents_valid_since=timezone.now()
         c.approval_route=""
+        c.exceeds_20_utm=None
         c.approval_observed=False
         c.approved_at=None
         c.decree=None
@@ -354,6 +364,14 @@ def elaborate(request,pk):
 def action(request,pk):
     c,data,p=fetch(request,pk,lock=True),body(request),profile(request)
     operation = data.get("action")
+    if operation=="classify_approval":
+        if not can_classify_approval(c,p):
+            raise Invalid("Solo Dirección DEA puede completar una clasificación pendiente antes de la aprobación.",403)
+        if data.get("version")!=c.version:
+            raise Invalid("El expediente cambió. Actualiza antes de continuar.",409)
+        note=classify_approval(c,data.get("exceeds_20_utm"))
+        record(c,request.user,"Clasificación de 20 UTM registrada",note)
+        return JsonResponse({"id":c.pk,"version":c.version})
     if operation in ("cancel","recover"):
         if p.role!="personas":
             raise Invalid("Solo Gestión de Personas puede cancelar o recuperar expedientes.",403)
@@ -397,6 +415,9 @@ def action(request,pk):
         if c.stage!="presupuesto" or c.payload["category"]!=TEACHING:
             raise Invalid("El cálculo docente corresponde a la revisión presupuestaria.",403)
         amount,parts=validate_finance(data,read_date(c.payload["start"],"inicio"),read_date(c.payload["end"],"término"))
+        if amount!=c.payload.get("amount"):
+            c.exceeds_20_utm=None
+            c.approval_route=""
         if "cost_center" in data or not c.payload.get("cost_center"):
             c.payload["cost_center"]=string(data,"cost_center","centro de costo",200)
         c.payload["amount"]=amount
@@ -426,7 +447,7 @@ def action(request,pk):
     elif operation=="observe_approval":
         if c.stage!="contraloria" or not note:
             raise Invalid("Registra el motivo de la observación en la etapa de aprobación.")
-        route=c.approval_route or approval_route(c.payload["amount"])
+        route=c.approval_route or approval_route(c.exceeds_20_utm)
         if route!="comptroller":
             raise Invalid("La observación externa corresponde a expedientes en Contraloría.")
         c.approval_route=route
@@ -469,6 +490,9 @@ def action(request,pk):
                 raise Invalid("Indica cómo se resolvieron las observaciones antes de visar.")
         if c.stage=="presupuesto" and (not c.payload["amount"] or not c.installments.exists()):
             raise Invalid("Registra el monto y las cuotas antes de aprobar el presupuesto.")
+        if c.stage=="presupuesto":
+            classification=classify_approval(c,data.get("exceeds_20_utm"))
+            note=classification+(" · "+note if note else "")
         required=STAGE_DOCS.get(c.stage,{})
         if c.stage=="firma_prestador":
             # Los expedientes que ya salieron de elaboración conservan sus requisitos originales.
@@ -492,10 +516,9 @@ def action(request,pk):
             return JsonResponse({"id":c.pk,"version":c.version})
         event="Etapa completada"
         if c.stage=="firma_autoridad":
-            c.approval_route=approval_route(c.payload["amount"])
-            note=f"{APPROVAL_LABELS[c.approval_route]} · umbral configurado: {settings.SITRAH_APPROVAL_THRESHOLD_CLP} CLP"+(" · "+note if note else "")
+            c.approval_route=c.approval_route or approval_route(c.exceeds_20_utm)
         if c.stage=="contraloria":
-            c.approval_route=c.approval_route or approval_route(c.payload["amount"])
+            c.approval_route=c.approval_route or approval_route(c.exceeds_20_utm)
             c.decree=string(data,"decree","número de decreto",80)
             if c.approval_observed and not note:
                 raise Invalid("Indica cómo se resolvió la observación antes de aprobar.")

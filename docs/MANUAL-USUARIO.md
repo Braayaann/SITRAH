@@ -15,7 +15,7 @@ Ingresa con tu cuenta personal. En **Bandeja de trabajo** aparecen los expedient
 
 ## Secretaría DEA, Dirección DEA, Académica y Decanato
 
-Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o devuelve con motivo. La devolución ordinaria llega al requirente. Dirección DEA registra el monto y cuotas de docencia por jerarquía. Dirección Académica puede consultar a las direcciones habilitadas y esperar sus respuestas antes de visar. Secretaría o Dirección DEA puede adjuntar el formulario bancario firmado que falte. Usa la versión más reciente del expediente si otro funcionario guardó cambios.
+Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o devuelve con motivo. La devolución ordinaria llega al requirente. Dirección DEA registra el monto y cuotas de docencia por jerarquía. Antes de visar presupuesto, responde obligatoriamente «¿Es mayor a 20 UTM?» considerando el monto bruto total: Sí corresponde a Contraloría; No (menor o igual a 20 UTM) corresponde a aprobación interna. Si cambian el monto o los antecedentes financieros, debe confirmar nuevamente la clasificación. Para expedientes anteriores que ya superaron presupuesto sin clasificación, abre Solicitudes y completa «Clasificación pendiente de 20 UTM»; el expediente continúa en su etapa actual. Dirección Académica puede consultar a las direcciones habilitadas y esperar sus respuestas antes de visar. Secretaría o Dirección DEA puede adjuntar el formulario bancario firmado que falte. Usa la versión más reciente del expediente si otro funcionario guardó cambios.
 
 ## Gestión de Personas
 

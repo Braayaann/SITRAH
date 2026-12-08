@@ -72,6 +72,8 @@ class WorkflowTest(TestCase):
         return self.c.get(self.url).json()
 
     def do(self,operation,expected=200,**data):
+        if operation=="advance" and self.detail()["stage"]=="presupuesto":
+            data.setdefault("exceeds_20_utm",False)
         r=self.c.post(self.url+"action/",{"action":operation,"version":self.detail()["version"],**data},content_type="application/json")
         self.assertEqual(r.status_code,expected,r.content)
 
@@ -131,7 +133,6 @@ class WorkflowTest(TestCase):
         self.assertEqual(len(set(media.rglob("*.pdf"))-files_before),2)
         self.assertEqual(submit(version=version).status_code,403)
 
-    @override_settings(SITRAH_APPROVAL_THRESHOLD_CLP="400000", SITRAH_APPROVAL_EQUAL_ROUTE="comptroller")
     def test_workflow_roles_consultations_documents_and_two_payments(self):
         r=self.create()
         self.assertEqual(r.status_code,201,r.content)
@@ -332,6 +333,7 @@ class WorkflowTest(TestCase):
         for role in ("secretaria_dea","direccion_dea","academica"):
             self.login_as(role)
             self.do("advance")
+        self.assertIs(self.detail()["exceeds_20_utm"],False)
         self.login_as("decanato")
         self.do("return",note="Corregir el monto informado.")
         self.login_as("requirente")
@@ -339,9 +341,12 @@ class WorkflowTest(TestCase):
         response=self.c.post(self.url+"correct/",{"data":json.dumps({**self.payload,"amount":330000,"installments":parts,"version":self.detail()["version"]})})
         self.assertEqual(response.status_code,200,response.content)
         self.assertEqual(self.detail()["stage"],"presupuesto")
+        self.assertIsNone(self.detail()["exceeds_20_utm"])
+        self.assertFalse(self.detail()["approval_route"])
         self.login_as("direccion_dea")
-        self.do("advance")
+        self.do("advance",exceeds_20_utm=True)
         self.assertEqual(self.detail()["stage"],"decanato")
+        self.assertEqual(self.detail()["approval_route"],"comptroller")
 
     def test_bank_access_audit_and_february_intake(self):
         r=self.create({**self.payload,"bank":BANK})
@@ -542,8 +547,7 @@ class WorkflowTest(TestCase):
         self.assertEqual(self.detail()["stage"],"documental")
         self.assertEqual(len(self.detail()["documents"]),5)
 
-    @override_settings(SITRAH_APPROVAL_THRESHOLD_CLP="", SITRAH_APPROVAL_EQUAL_ROUTE="")
-    def test_approval_waits_for_policy_and_observations_keep_stage_until_return(self):
+    def test_approval_waits_for_dea_and_observations_keep_stage_until_return(self):
         r=self.create()
         self.url=f"/api/cases/{r.json()['id']}/"
         case=Case.objects.get(pk=r.json()["id"])
@@ -553,8 +557,15 @@ class WorkflowTest(TestCase):
         self.attach("firma_autoridad")
         self.do("advance",409)
         self.assertEqual(self.detail()["stage"],"firma_autoridad")
-        with self.settings(SITRAH_APPROVAL_THRESHOLD_CLP="310000",SITRAH_APPROVAL_EQUAL_ROUTE="comptroller"):
-            self.do("advance")
+        self.do("classify_approval",403,exceeds_20_utm=True)
+        self.login_as("direccion_dea")
+        self.assertTrue(self.detail()["can_classify_approval"])
+        self.do("classify_approval",409,exceeds_20_utm="sí")
+        self.do("classify_approval",409,version=0,exceeds_20_utm=True)
+        self.do("classify_approval",exceeds_20_utm=True)
+        self.assertEqual(self.detail()["stage"],"firma_autoridad")
+        self.login_as("personas")
+        self.do("advance")
         self.assertEqual(self.detail()["approval_route"],"comptroller")
         self.do("return",400,note="Aún no hay observación externa.")
         self.do("observe_approval",400,note="")
@@ -572,12 +583,46 @@ class WorkflowTest(TestCase):
         self.assertTrue(self.detail()["documents"])
         self.assertFalse(case.documents.filter(kind="firma_autoridad",created_at__gte=Case.objects.get(pk=case.pk).documents_valid_since).exists())
 
-    def test_approval_threshold_compares_below_equal_and_above(self):
+    def test_manual_approval_requires_explicit_boolean_and_routes_both_answers(self):
         from .release_workflow import approval_route
-        with self.settings(SITRAH_APPROVAL_THRESHOLD_CLP="310000",SITRAH_APPROVAL_EQUAL_ROUTE="internal"):
-            self.assertEqual(approval_route(309999),"internal")
-            self.assertEqual(approval_route(310000),"internal")
-            self.assertEqual(approval_route(310001),"comptroller")
+        from .validation import Invalid
+        self.assertEqual(approval_route(False),"internal")
+        self.assertEqual(approval_route(True),"comptroller")
+        for value in (None,"false","no",0,1,310000):
+            with self.subTest(value=value), self.assertRaises(Invalid):
+                approval_route(value)
+
+    def test_budget_classification_is_required_and_audited(self):
+        for answer,route in ((False,"internal"),(True,"comptroller")):
+            r=self.create()
+            self.url=f"/api/cases/{r.json()['id']}/"
+            self.login_as("secretaria_dea")
+            self.do("advance")
+            self.login_as("direccion_dea")
+            for value in ({},{"exceeds_20_utm":"no"}):
+                result=self.c.post(self.url+"action/",{"action":"advance","version":self.detail()["version"],**value},content_type="application/json")
+                self.assertEqual(result.status_code,409)
+                self.assertEqual(self.detail()["stage"],"presupuesto")
+            self.do("advance",exceeds_20_utm=answer)
+            self.assertEqual(self.detail()["approval_route"],route)
+            self.assertIs(self.detail()["exceeds_20_utm"],answer)
+            self.assertIn("20 UTM",self.detail()["events"][0]["note"])
+
+    def test_existing_route_is_preserved_and_classification_cannot_override_it(self):
+        r=self.create()
+        self.url=f"/api/cases/{r.json()['id']}/"
+        case=Case.objects.get(pk=r.json()['id'])
+        case.stage="firma_autoridad"
+        case.approval_route="internal"
+        case.save()
+        self.login_as("direccion_dea")
+        self.assertFalse(self.detail()["can_classify_approval"])
+        self.do("classify_approval",403,exceeds_20_utm=True)
+        self.login_as("personas")
+        self.attach("firma_autoridad")
+        self.do("advance",exceeds_20_utm=True)
+        self.assertEqual(self.detail()["approval_route"],"internal")
+        self.assertEqual(self.detail()["stage"],"contraloria")
 
     def test_institutional_templates_require_session_and_list_only_published_files(self):
         with TemporaryDirectory() as tmp, self.settings(SITRAH_TEMPLATES_ROOT=tmp):
@@ -621,7 +666,7 @@ class ReleaseMigrationTest(TransactionTestCase):
         from django.db.migrations.executor import MigrationExecutor
 
         before = [("tramites","0004_retire_extension_consultations")]
-        current = [("tramites","0006_account_management")]
+        current = [("tramites","0007_case_exceeds_20_utm")]
         executor = MigrationExecutor(connection)
         executor.migrate(before)
         try:
