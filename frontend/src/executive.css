@@ -110,6 +110,8 @@
 .case-pane .line small { overflow-wrap: anywhere }
 .case-pane .history:last-child { border-bottom: 0 }
 .case-action-summary { grid-template-columns: minmax(0,1fr); gap: 10px; margin: 12px 0 }
+.case-action-installment { padding: 10px 13px; border-radius: 8px; background: #e8f2f9 }
+.case-action-summary .case-action-installment dd { color: #17466a; font-size: 1.08rem; font-weight: 720 }
 .app .action-panel { border-top: 3px solid #80a8c2 }
 
 .account-access { width: min(100% - 28px, 520px); margin: 30px auto }

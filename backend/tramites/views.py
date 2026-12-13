@@ -499,6 +499,8 @@ def apply_action(request,pk,failed_uploads):
         if not part or part.paid_on or (not c.legacy_payment and part!=active_installment(c)):
             raise Invalid("Selecciona la cuota pendiente que corresponde al pago.")
         day=read_date(data.get("paid_on"),"pago")
+        if day<read_date(c.payload.get("start"),"inicio del convenio"):
+            raise Invalid("La fecha de pago no puede ser anterior al inicio del convenio.")
         if day>timezone.localdate():
             raise Invalid("La fecha de pago no puede ser futura.")
         if request.FILES:

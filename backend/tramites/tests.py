@@ -1,6 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -261,7 +261,16 @@ class WorkflowTest(TestCase):
         self.assertEqual(self.c.get(f"/api/documents/{bank_pdf}/").status_code,404)
         self.login_as("contabilidad")
         self.assertEqual(self.detail()["bank"],BANK)
-        self.do("pay",installment=parts[0],paid_on=timezone.localdate().isoformat(),bank_verified=True)
+        before_payment=self.detail()
+        before_start=(date.fromisoformat(self.payload["start"])-timedelta(days=1)).isoformat()
+        rejected=self.submit_documents("pay",{"comprobante":pdf()},installment=parts[0],
+            paid_on=before_start,bank_verified=True)
+        self.assertEqual(rejected.status_code,400,rejected.content)
+        self.assertContains(rejected,"La fecha de pago no puede ser anterior al inicio del convenio.",status_code=400)
+        after_rejection=self.detail()
+        for field in ("stage","version","installments","documents","events"):
+            self.assertEqual(after_rejection[field],before_payment[field])
+        self.do("pay",installment=parts[0],paid_on=self.payload["start"],bank_verified=True)
         self.assertEqual(self.detail()["stage"],"boletas")
         self.login_as("requirente")
         row=self.c.get("/api/cases/").json()["cases"][0]

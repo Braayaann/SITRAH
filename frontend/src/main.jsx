@@ -332,9 +332,19 @@ function CaseProgress({ctx,c,at,pendingCount}){
     </ol>
   </section>;
 }
+function installmentLabel(installments,id){
+ const index=installments.findIndex(part=>part.id===id);
+ if(index===-1)return 'Por registrar';
+ const {month}=installments[index];
+ const name=new Intl.DateTimeFormat('es-CL',{month:'long',timeZone:'UTC'}).format(new Date(`${month}-01T00:00:00Z`));
+ return `Cuota ${index+1} de ${installments.length} · ${name[0].toUpperCase()+name.slice(1)} ${month.slice(0,4)}`;
+}
 function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  const [tab,setTab]=useState('info');
+ const [paymentChoice,setPaymentChoice]=useState(null);
  const d=c.data, at=ctx.stages.findIndex(s=>s[0]===c.stage);
+ const choosingPayment=c.stage==='pago'&&c.legacy_payment&&c.pending&&remainingInstallments(c).length>1;
+ const selectedPayment=choosingPayment&&paymentChoice?.version===c.version?paymentChoice.id:null;
  const pending=c.consultations.filter(q=>q.decision==='pending');
  const consultationResults=c.stage==='academica'&&ctx.user.role==='academica'
    ? [...new Map(c.consultations.filter(q=>q.decision!=='cancelled'&&Date.parse(q.created_at)>=Date.parse(c.stage_since))
@@ -374,7 +384,9 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  <dl className="case-action-summary">
    <div><dt>Unidad a cargo</dt><dd>{c.closed_at?'Expediente finalizado':ctx.roles[ctx.stages[at]?.[2]]||'Sin asignar'}</dd></div>
    {c.analyst&&<div><dt>Analista asignado</dt><dd>{c.analyst}</dd></div>}
-   {c.active_installment&&<div><dt>Cuota en trámite</dt><dd>{c.installments.find(i=>i.id===c.active_installment)?.month||'Por registrar'}</dd></div>}
+   {c.active_installment&&<div className="case-action-installment"><dt>{c.stage==='pago'?'Cuota a pagar':'Cuota en trámite'}</dt>
+     <dd>{choosingPayment&&!selectedPayment?'Selecciona la cuota a registrar':installmentLabel(c.installments,selectedPayment??c.active_installment)}</dd>
+   </div>}
  </dl>
  {c.approval_route&&<p className="tip">{typeof c.exceeds_20_utm==='boolean'?`¿Es mayor a 20 UTM? ${c.exceeds_20_utm?'Sí':'No'}. `:''}Vía de aprobación: {approvalLabel[c.approval_route]}.</p>}
  {['firma_autoridad','contraloria'].includes(c.stage)&&!c.approval_route&&<p className="tip">Dirección DEA debe completar la clasificación de 20 UTM para continuar.</p>}
@@ -385,7 +397,8 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  {consultationResults.length>0&&<ConsultationResults consultations={consultationResults} specialties={ctx.specialties}/>}
  {c.pending&&c.stage==='presupuesto'&&c.category===teaching&&<FinancePanel key={'finance:'+c.version} c={c} busy={busy} action={action}/>}
  {c.pending?<Actions key={c.stage==='elaboracion'?c.stage:'actions:'+c.version} ctx={ctx} c={c} busy={busy}
-   correct={correct} action={action} bankInAction={bankInAction}/>:<p className="tip">Este expediente no requiere una acción de tu perfil.</p>}</section>
+   correct={correct} action={action} bankInAction={bankInAction} selectedPayment={selectedPayment}
+   selectPayment={id=>setPaymentChoice({id,version:c.version})}/>:<p className="tip">Este expediente no requiere una acción de tu perfil.</p>}</section>
  {c.can_upload_bank&&!bankInAction&&<BankDocument key={'signed-bank:'+c.version} c={c} busy={busy} upload={upload}/>}
  {c.bank!==null&&<BankPanel key={'bank:'+c.version} c={c} busy={busy} action={action}/>}</div></div></>
 }
@@ -561,18 +574,21 @@ function PendingApproval({busy,action}){
  const [value,setValue]=useState('');
  return <form className="action-form" onSubmit={e=>{e.preventDefault();action({action:'classify_approval',exceeds_20_utm:value==='yes'})}}><h3>Clasificación pendiente de 20 UTM</h3><p className="tip">Completa la clasificación para que el expediente pueda continuar desde su etapa actual.</p><ApprovalQuestion value={value} change={setValue}/><button disabled={busy||!value}>Guardar clasificación</button></form>;
 }
-function Actions({ctx,c,busy,correct,action,bankInAction}){
+function Actions({ctx,c,busy,correct,action,bankInAction,selectedPayment,selectPayment}){
+ const paying=c.stage==='pago';
+ const todayInChile=today();
+ const start=c.data.start;
+ const startsInFuture=paying&&start&&start>todayInChile;
  const [exceeds,setExceeds]=useState(c.exceeds_20_utm===true?'yes':c.exceeds_20_utm===false?'no':'');
- const [operation,setOperation]=useState('advance'), [note,setNote]=useState(''), [specialty,setSpecialty]=useState(''), [number,setNumber]=useState(''), [decision,setDecision]=useState('approved'), [part,setPart]=useState(''), [day,setDay]=useState(today()),[bankVerified,setBankVerified]=useState(false);
+ const [operation,setOperation]=useState('advance'), [note,setNote]=useState(''), [specialty,setSpecialty]=useState(''), [number,setNumber]=useState(''), [decision,setDecision]=useState('approved'), [day,setDay]=useState(startsInFuture?'':todayInChile), [bankVerified,setBankVerified]=useState(false);
  const [files,setFiles]=useState({});
  const isSpecial=ctx.user.role in ctx.specialties;
  const q=c.consultations.find(x=>x.decision==='pending'&&x.specialty===ctx.user.role);
  const returning=['documental','presupuesto','academica','decanato','contabilidad'].includes(c.stage)||c.stage==='contraloria'&&c.approval_observed;
  const remaining=remainingInstallments(c);
  const observe=c.stage==='contraloria'&&c.approval_route==='comptroller';
- const paying=c.stage==='pago';
  const advancing=!isSpecial&&!paying&&operation==='advance'&&c.stage!=='intake';
- const installment=remaining.length===1?remaining[0].id:Number(part)||null;
+ const installment=remaining.length===1?remaining[0].id:selectedPayment;
  const byInstallment=c.stage==='boletas'||paying;
  const stageKinds=c.stage==='boletas'?(c.required_payment_documents||stepDocs.boletas):stepDocs[c.stage]||[];
  const kinds=advancing||paying?(bankInAction?[...stageKinds,'formulario_bancario']:stageKinds):[];
@@ -591,7 +607,7 @@ function Actions({ctx,c,busy,correct,action,bankInAction}){
    required.includes(kind)&&!(files[kind]?.file||stored[kind]));
  const needsCorrection=c.stage==='boletas'&&c.payment_return_note&&!stageKinds.some(kind=>files[kind]?.file||
    stored[kind]?.created_at&&Date.parse(stored[kind].created_at)>=Date.parse(c.stage_since));
- const blocked=busy||missing||(byInstallment&&!installment)||needsCorrection;
+ const blocked=busy||missing||(byInstallment&&!installment)||needsCorrection||startsInFuture;
  if(c.stage==='elaboracion')return <Elaboration c={c} busy={busy} action={action}/>;
  if(c.stage==='intake')return <><p className="tip">{c.events.find(e=>e.destination==='intake')?.note||'Revisa las observaciones del historial.'}</p><button className="primary" onClick={correct}>Editar y reenviar</button></>;
 
@@ -614,9 +630,12 @@ function Actions({ctx,c,busy,correct,action,bankInAction}){
  {isSpecial?<><p className="tip">{q?.question}</p><Field label="Respuesta"><select value={decision} onChange={e=>setDecision(e.target.value)}><option value="approved">Dar visto bueno</option><option value="observed">Responder con observaciones</option></select></Field></>:paying?<>
    {remaining.length>1&&<fieldset className="payment-choice"><legend>Cuota pagada</legend>
      {remaining.map(i=><label key={i.id}><input type="radio" name="payment-installment" value={i.id} required
-       checked={i.id===installment} disabled={busy} onChange={()=>{setPart(i.id);setFiles({})}}/>{i.month} · {CLP(i.amount)}</label>)}
+       checked={i.id===installment} disabled={busy} onChange={()=>{selectPayment(i.id);setFiles({})}}/>{installmentLabel(c.installments,i.id)} · {CLP(i.amount)}</label>)}
    </fieldset>}
-   <Field label="Fecha de pago"><input required type="date" max={today()} value={day} onChange={e=>setDay(e.target.value)}/></Field>
+   <Field label="Fecha de pago"><input required type="date" min={start} max={todayInChile} disabled={startsInFuture} value={day} onChange={e=>setDay(e.target.value)}/>
+     <small>{startsInFuture?`Podrás registrar el pago desde el ${start.split('-').reverse().join('/')}, cuando inicie el convenio.`:
+       'Ingresa la fecha del comprobante. Debe ser igual o posterior al inicio del convenio.'}</small>
+   </Field>
    <Field label="Confirmo que verifiqué el formulario bancario firmado"><input type="checkbox" required checked={bankVerified} onChange={e=>setBankVerified(e.target.checked)}/></Field>
  </>:<Field label="Acción"><select value={operation} onChange={e=>setOperation(e.target.value)}><option value="advance">{c.stage==='contraloria'?'Registrar aprobación':returning?'Dar visto bueno y avanzar':'Completar etapa'}</option>{observe&&<option value="observe_approval">Registrar observación de Contraloría</option>}{returning&&<option value="return">Devolver con observaciones</option>}{c.stage==='academica'&&<option value="consult">Solicitar aprobación a otra dirección</option>}</select></Field>}
  {operation==='consult'&&<Field label="Dirección consultada"><select required value={specialty} onChange={e=>setSpecialty(e.target.value)}><option value="">Selecciona</option>{Object.entries(ctx.specialties).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field>}

@@ -348,6 +348,41 @@ test('stage PDF fields show every document and submit the selected files with th
   assert.equal(sent[1].get('file').name,'banco-nuevo.pdf');
 });
 
+test('payment shows the installment number and enforces the agreement start date', async t => {
+  const render=await detailHarness(t);
+  const ctx={user:{role:'contabilidad'},roles:{contabilidad:'Contabilidad'},specialties:{},
+    stages:[['pago','Pago y cierre','contabilidad']]};
+  const installments=[{id:3,month:'2027-10',amount:90000},{id:4,month:'2027-11',amount:105000},
+    {id:5,month:'2027-12',amount:125000}];
+  const c={id:12,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'pago',
+    version:1,pending:true,bank:null,data:{start:'2024-10-01'},consultations:[],
+    installments,active_installment:3,documents:[],events:[]};
+  const current=()=>document.querySelector('.case-action-installment dd').textContent;
+  const dateInput=()=>document.querySelector('input[type=date]');
+  await render(ctx,c);
+  assert.equal(current(),'Cuota 1 de 3 · Octubre 2027');
+  assert.equal(dateInput().min,'2024-10-01');
+  dateInput().value='2024-09-30';
+  assert.equal(dateInput().validity.rangeUnderflow,true);
+  dateInput().value='2024-10-01';
+  assert.equal(dateInput().checkValidity(),true);
+
+  await render(ctx,{...c,version:2,active_installment:4,
+    installments:[{...installments[0],paid_on:'2024-10-01'},...installments.slice(1)]});
+  assert.equal(current(),'Cuota 2 de 3 · Noviembre 2027');
+
+  await render(ctx,{...c,version:3,data:{start:'2099-10-01'}});
+  assert.equal(dateInput().value,'');
+  assert.equal(dateInput().disabled,true);
+  assert.match(dateInput().closest('label').textContent,/desde el 01\/10\/2099/);
+  assert.equal(document.querySelector('.action-form button.primary').disabled,true);
+
+  await render(ctx,{...c,version:4,legacy_payment:true});
+  assert.equal(current(),'Selecciona la cuota a registrar');
+  await act(async()=>document.querySelector('input[name=payment-installment][value="5"]').click());
+  assert.equal(current(),'Cuota 3 de 3 · Diciembre 2027');
+});
+
 test('the avatar opens the session options and closes them on Escape or selection', async t => {
   const render=await detailHarness(t,'AccountMenu');
   const selections=[];
