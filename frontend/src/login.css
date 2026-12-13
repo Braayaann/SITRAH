@@ -141,7 +141,6 @@
 .login-form .login-submit:hover:not(:disabled) { background: #24556e }
 .login-form .error { margin: 0 }
 .login-demo { margin-top: 17px; font-size: .86rem }
-.login-demo summary { width: fit-content; cursor: pointer; font-weight: 650 }
 .demo-users { display: flex; gap: 5px; flex-wrap: wrap }
 .demo-users button { font-size: .8rem; padding: 5px 7px }
 

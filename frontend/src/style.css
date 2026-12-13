@@ -118,3 +118,47 @@
 .payment-choice { display: grid; gap: 6px; margin: 0; border: 1px solid var(--border); border-radius: 8px }
 .payment-choice input[type="radio"] { width: auto; margin-right: 8px }
 @media (max-width: 570px) { .session-account-name { display: none } }
+
+details > summary,
+.case-progress .case-progress-toggle {
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 15px;
+  border: 1px solid #d4e3ed;
+  border-radius: 9px;
+  background: #f0f6fa;
+  color: #204e70;
+  font-weight: 650;
+  text-align: left;
+}
+details > summary { display: flex; cursor: pointer; list-style: none }
+details > summary::marker { content: "" }
+details > summary::-webkit-details-marker { display: none }
+details > summary:hover,
+.case-progress .case-progress-toggle:hover { background: #e7f1f8; border-color: #b7d1e4 }
+details > summary:focus-visible,
+.case-progress .case-progress-toggle:focus-visible { outline: 2px solid #256c9d; outline-offset: 3px }
+details > summary::after,
+.case-progress-toggle::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin: -4px 3px 0;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+details[open] > summary,
+.case-progress .case-progress-toggle[aria-expanded="true"] { background: #e7f1f8 }
+details[open] > summary::after,
+.case-progress-toggle[aria-expanded="true"]::after { transform: translateY(4px) rotate(225deg) }
+@media (prefers-reduced-motion: no-preference) {
+  details > summary::after,
+  .case-progress-toggle::after { transition: transform 150ms ease }
+}
+.account-password-disclosure { margin-top: 16px }
+.account-password-disclosure > .action-form { border-top: 0 }

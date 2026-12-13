@@ -111,12 +111,8 @@
 
 @container case-progress (max-width: 555px) {
   .case-progress-toggle {
-    display: inline-block;
+    display: flex;
     margin-top: 13px;
-    padding: 7px 0;
-    border: 0;
-    color: #185789;
-    background: transparent;
   }
 
   .case-progress-toggle[aria-expanded="false"] + .case-progress-steps { display: none }

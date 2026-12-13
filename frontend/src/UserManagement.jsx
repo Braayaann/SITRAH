@@ -177,7 +177,7 @@ export default function UserManagement({api,roles,stamp}) {
             <button className="primary" disabled={busy}>Guardar acceso</button>
           </div>
         </form>
-        <details><summary>Restablecer contraseña</summary>
+        <details className="account-password-disclosure"><summary>Restablecer contraseña</summary>
           <form className="action-form" onSubmit={event=>save(event,'reset_password')}>
             <label className="field">Nueva contraseña temporal
               <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/>
