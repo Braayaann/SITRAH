@@ -8,10 +8,12 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import connection, connections, transaction
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
-from .models import AnnualSequence, Case, Consultation, Event, Profile, Unit
+from .models import AnnualSequence, Case, Consultation, Document, Event, Profile, Unit
 from .release_workflow import next_folio
 from .validation import TEACHING
 
@@ -83,6 +85,33 @@ class WorkflowTest(TestCase):
             data["installment"]=installment
         r=self.c.post(self.url+"documents/",data)
         self.assertEqual(r.status_code,201,r.content)
+
+    def submit_documents(self,operation,attachments,**data):
+        payload={"action":operation,"version":self.detail()["version"],**data}
+        return self.c.post(self.url+"action/",{"data":json.dumps(payload),**attachments})
+
+    def test_stage_attachments_are_rolled_back_with_a_failed_action(self):
+        case=Case.objects.get(pk=self.create().json()["id"])
+        self.url=f"/api/cases/{case.pk}/"
+        case.stage="contraloria"
+        case.approval_route="internal"
+        case.save(update_fields=["stage","approval_route"])
+        self.login_as("personas")
+        version=self.detail()["version"]
+        media=Path(settings.MEDIA_ROOT)
+        before=set(media.rglob("*.pdf"))
+        documents={"decreto":pdf()}
+        self.assertEqual(self.submit_documents("advance",documents,version=version-1,decree="D-01").status_code,409)
+        self.assertEqual(self.submit_documents("advance",{"decreto":pdf(),"boleta":pdf()},decree="D-01").status_code,400)
+        result=self.submit_documents("advance",{"decreto":pdf()})
+        self.assertEqual(result.status_code,400,result.content)
+        self.assertEqual(self.detail()["version"],version)
+        self.assertFalse(case.documents.filter(kind="decreto").exists())
+        self.assertEqual(set(media.rglob("*.pdf")),before)
+        result=self.submit_documents("advance",{"decreto":pdf()},decree="D-01")
+        self.assertEqual(result.status_code,200,result.content)
+        self.assertEqual(self.detail()["stage"],"boletas")
+        self.assertEqual(case.documents.filter(kind="decreto").count(),1)
 
     def test_elaboration_saves_files_and_advances_atomically(self):
         created=self.create().json()
@@ -190,12 +219,12 @@ class WorkflowTest(TestCase):
         self.assertEqual(self.detail()["analyst"],"personas")
         self.attach("firma_prestador")
         self.do("advance",400)
-        self.attach("declaracion_simple_firmada")
-        self.attach("declaracion_consang_firmada")
-        self.do("advance")
+        result=self.submit_documents("advance",{"declaracion_simple_firmada":pdf(),
+            "declaracion_consang_firmada":pdf()})
+        self.assertEqual(result.status_code,200,result.content)
         self.login_as("personas")
-        self.attach("firma_autoridad")
-        self.do("advance")
+        result=self.submit_documents("advance",{"firma_autoridad":pdf()})
+        self.assertEqual(result.status_code,200,result.content)
         self.assertEqual(self.detail()["approval_route"],"internal")
         self.attach("decreto")
         self.do("advance",decree="D-01")
@@ -214,8 +243,8 @@ class WorkflowTest(TestCase):
         self.login_as("requirente")
         self.assertEqual(self.detail()["stage"],"boletas")
         self.do("advance",400)
-        self.attach("boleta",parts[0])
-        self.do("advance")
+        result=self.submit_documents("advance",{"boleta":pdf()})
+        self.assertEqual(result.status_code,200,result.content)
         self.login_as("contabilidad")
         self.do("advance")
         self.attach("comprobante",parts[0])
@@ -231,15 +260,17 @@ class WorkflowTest(TestCase):
         self.do("pay",installment=parts[0],paid_on=timezone.localdate().isoformat(),bank_verified=True)
         self.assertEqual(self.detail()["stage"],"boletas")
         self.login_as("requirente")
-        self.attach("boleta",parts[1])
-        self.attach("certificado_cuota",parts[1])
         self.do("advance",400)
-        self.attach("informe",parts[1])
-        self.do("advance")
+        result=self.submit_documents("advance",{"boleta":pdf(),"certificado_cuota":pdf(),"informe":pdf(),
+            "formulario_bancario":pdf()})
+        self.assertEqual(result.status_code,200,result.content)
+        self.assertTrue(any(doc["kind"]=="formulario_bancario" and doc["installment_id"] is None
+            for doc in self.detail()["documents"]))
         self.login_as("contabilidad")
         self.do("advance")
-        self.attach("comprobante",parts[1])
-        self.do("pay",installment=parts[1],paid_on=timezone.localdate().isoformat(),bank_verified=True)
+        result=self.submit_documents("pay",{"comprobante":pdf()},installment=parts[1],
+            paid_on=timezone.localdate().isoformat(),bank_verified=True)
+        self.assertEqual(result.status_code,200,result.content)
         self.assertEqual(self.detail()["stage"],"closed")
         self.assertEqual(self.detail()["agreement"],"C-01")
         self.assertEqual(self.detail()["decree"],"D-01")
@@ -635,6 +666,41 @@ class WorkflowTest(TestCase):
             self.assertEqual(b"".join(self.c.get(url).streaming_content),b"test template")
             self.assertEqual(self.c.get("/api/templates/informe-final/").status_code,404)
             self.assertEqual(self.c.get("/api/templates/custom/").status_code,404)
+
+
+class InitialFacultyAccountTest(TestCase):
+    def setUp(self):
+        media = self.enterContext(TemporaryDirectory())
+        self.enterContext(override_settings(SITRAH_DEMO=False, MEDIA_ROOT=Path(media)))
+
+    def create_initial(self, username="direccion-dea", role="direccion_dea"):
+        with patch("tramites.management.commands.create_account.getpass", return_value="Prueba-local-2026"):
+            call_command("create_account", username, role, name="Persona de prueba",
+                         email="direccion-dea@example.test", administrador_inicial=True)
+
+    def test_initial_account_is_the_only_user_and_manages_accounts(self):
+        self.create_initial()
+        user = get_user_model().objects.get()
+        self.assertEqual(user.username, "direccion-dea")
+        self.assertTrue(user.check_password("Prueba-local-2026"))
+        self.assertFalse(user.is_superuser)
+        self.assertTrue(user.profile.manages_users)
+        for model in (Case, Document, Unit, AnnualSequence):
+            self.assertFalse(model.objects.exists())
+        with self.assertRaisesMessage(CommandError, "base vacía"):
+            self.create_initial("otra-dea")
+        self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_initial_account_refuses_demo_and_nonempty_storage(self):
+        with self.assertRaisesMessage(CommandError, "Dirección DEA"):
+            self.create_initial(role="academica")
+        with self.settings(SITRAH_DEMO=True):
+            with self.assertRaisesMessage(CommandError, "modo de demostración desactivado"):
+                self.create_initial()
+        (settings.MEDIA_ROOT / "archivo-preexistente.pdf").touch()
+        with self.assertRaisesMessage(CommandError, "almacenamiento de documentos debe estar vacío"):
+            self.create_initial()
+        self.assertFalse(get_user_model().objects.exists())
 
 
 class AnnualSequenceConcurrencyTest(TransactionTestCase):

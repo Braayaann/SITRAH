@@ -2,13 +2,15 @@
 
 ## Mi perfil y recuperación de contraseña
 
-En el encabezado, **Mi perfil** permite editar nombre y apellidos, consultar correo, rol y unidad, y cambiar la contraseña ingresando la actual. El correo de recuperación lo actualiza el administrador desde Gestión de usuarios. Al cambiar tu contraseña se cierran las otras sesiones.
+Pulsa el avatar del encabezado para abrir **Ver perfil** o **Cerrar sesión**. Desde el perfil puedes editar nombre y apellidos, consultar correo, rol y unidad, y cambiar la contraseña ingresando la actual. El correo de recuperación lo actualiza el administrador desde Gestión de usuarios. Al cambiar tu contraseña se cierran las otras sesiones.
 
 Si olvidaste la contraseña, selecciona **Olvidé mi contraseña** en el acceso e ingresa el correo registrado. Abre el enlace recibido, define y confirma una contraseña de al menos 12 caracteres y vuelve a iniciar sesión. El enlace vence en una hora y no se puede reutilizar después del cambio. Revisa Spam si el correo no llega. Esta función requiere que TI configure el envío Gmail; ver [configuración y pruebas](RECUPERACION-Y-PERFIL.md).
 
 ## Entrar y seguir un convenio
 
 Ingresa con tu cuenta personal. En **Bandeja de trabajo** aparecen los expedientes que requieren una acción de tu perfil. En **Solicitudes** puedes buscar por folio, prestador, unidad, convenio o decreto, y filtrar por etapa o estado. El expediente muestra el avance de las 12 etapas, la documentación autorizada y el historial de acciones.
+
+Cuando una etapa pide documentos, selecciona cada PDF en su campo. El recuadro verde indica que está listo para guardar. Puedes retirarlo con **Quitar PDF**. Los archivos se guardan al confirmar la etapa o registrar el pago. Si necesitas adjuntar el formulario bancario fuera de una etapa que te corresponda, usa **Guardar formulario bancario** en el expediente.
 
 ## Unidad requirente
 
@@ -34,13 +36,13 @@ Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o de
 
 Verifica los documentos de la cuota en trámite y el decreto del expediente. Si un archivo requiere corrección, devuelve con motivo. Tras el visto bueno, adjunta el comprobante de esa cuota y registra la fecha de pago tras cotejar el formulario bancario firmado. El sistema abre la siguiente cuota y cierra el convenio al registrar la última.
 
-## Gestión de usuarios en Dirección Académica
+## Gestión de usuarios en Dirección DEA
 
-La cuenta nominativa a la que TI haya otorgado el permiso verá **Gestión de usuarios** en el menú. Usa **Crear cuenta** para abrir el formulario en una ventana emergente. Puedes combinar la búsqueda por nombre con el filtro **Filtrar por unidad**, incluida la opción **Sin unidad asignada**. Desde esta sección puedes crear cuentas operativas, asignar perfiles y unidades del catálogo, activar o desactivar accesos y restablecer contraseñas. Las operaciones quedan en **Últimas acciones de gestión**. Las cuentas privilegiadas se administran a través de TI.
+La cuenta nominativa de Dirección DEA a la que TI haya otorgado el permiso verá **Gestión de usuarios** en el menú. Usa **Crear cuenta** para abrir el formulario en una ventana emergente. Puedes combinar la búsqueda por nombre con el filtro **Filtrar por unidad**, incluida la opción **Sin unidad asignada**. Desde esta sección puedes crear cuentas operativas, asignar perfiles y unidades del catálogo, activar o desactivar accesos y restablecer contraseñas. Las operaciones quedan en **Últimas acciones de gestión**. Las cuentas privilegiadas se administran a través de TI.
 
 Al crear una cuenta o restablecer su acceso, entrega la contraseña temporal por el canal institucional. El titular debe cambiarla al entrar. Desactivar la cuenta cierra sus sesiones y conserva sus solicitudes y acciones.
 
-## Estadísticas para Dirección Académica
+## Estadísticas para Dirección DEA
 
 La cuenta que gestiona usuarios también puede abrir **Estadísticas**.
 

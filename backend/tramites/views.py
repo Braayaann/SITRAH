@@ -166,6 +166,18 @@ def relevant_documents(c):
 def active_installment(c):
     return c.installments.filter(paid_on__isnull=True).order_by("month").first()
 
+def required_advance_documents(c, part=None):
+    required=STAGE_DOCS.get(c.stage,{})
+    if c.stage=="firma_prestador":
+        # Los expedientes que salieron de elaboración conservan sus requisitos originales.
+        originals={"declaracion_simple_firmada":"declaracion_simple","declaracion_consang_firmada":"declaracion_consanguinidad"}
+        saved=set(c.documents.filter(kind__in=originals.values()).values_list("kind",flat=True))
+        return {kind:label for kind,label in required.items() if kind not in originals or originals[kind] in saved}
+    if c.stage=="boletas":
+        kinds=payment_documents(c,part) if part else set()
+        return {kind:label for kind,label in required.items() if kind in kinds}
+    return required
+
 def summary(c,p):
     return {"id":c.pk,"number":c.number,"unit":c.unit.name,"provider":c.payload["provider"],"category":c.payload["category"],
         "amount":c.payload["amount"],"stage":c.stage,"stage_since":c.stage_since,"returned_from":c.returned_from,
@@ -222,6 +234,8 @@ def detail(request,pk):
     bank_visible=bank_access(c,p)
     part=active_installment(c) if not special and c.stage in ("boletas","contabilidad","pago") else None
     required_payment = sorted(payment_documents(c,part)) if part else []
+    may_act=can_act(c,p)
+    stage_documents=STAGE_DOCS.get(c.stage,{})
     route=c.approval_route
     last_transition=c.events.exclude(origin=F("destination")).order_by("-id").first() if c.stage=="boletas" else None
     out=summary(c,p)|{"data":payload,"version":c.version,"review_queue":c.review_queue,
@@ -234,8 +248,9 @@ def detail(request,pk):
         "can_classify_approval":can_classify_approval(c,p),
         "payment_return_note":last_transition.note if last_transition and last_transition.action=="Respaldos devueltos a la unidad" else None,
         "valid_stage_document_kinds":list(relevant_documents(c).filter(
-            installment__isnull=True,kind__in=STAGE_DOCS["elaboracion"],
-        ).values_list("kind",flat=True).distinct()) if c.stage=="elaboracion" and can_act(c,p) else [],
+            installment__isnull=True,kind__in=stage_documents,
+        ).values_list("kind",flat=True).distinct()) if may_act and stage_documents and not part else [],
+        "required_stage_document_kinds":list(required_advance_documents(c,part)) if may_act else [],
         "active_installment":part.pk if part else None,"required_payment_documents":required_payment,
         "legacy_payment":c.legacy_payment,
         "can_download_bundle":p.role=="personas" and (c.stage=="closed" or INDEX[c.stage]>=INDEX["elaboracion"]),
@@ -322,7 +337,22 @@ def remove_failed_upload(storage,path):
     try:
         storage.delete(path)
     except OSError:
-        logger.exception("No se pudo limpiar un PDF de una elaboración fallida.")
+        logger.exception("No se pudo limpiar un PDF de una acción fallida.")
+
+
+def save_action_documents(c,user,files,allowed,failed_uploads,part=None):
+    if set(files)-set(allowed) or any(len(files.getlist(kind))!=1 for kind in files):
+        raise Invalid("Adjunta un PDF por cada documento que corresponda a la etapa.")
+    for file in files.values():
+        check_file(file)
+    for kind,file in files.items():
+        installment=part if kind!=BANK_FORM else None
+        doc=Document(case=c,kind=kind,name=file.name,uploaded_by=user,installment=installment)
+        doc.file.save(file.name,file,save=False)
+        failed_uploads.callback(remove_failed_upload,doc.file.storage,doc.file.name)
+        doc.save()
+        suffix=" · "+installment.month if installment else ""
+        record(c,user,"Documento adjuntado: "+allowed[kind]+suffix)
 
 
 @api("POST")
@@ -338,32 +368,33 @@ def elaborate(request,pk):
             note=string(data,"note","observación",2000,False)
             required=STAGE_DOCS["elaboracion"]
             files=request.FILES
-            if set(files)-set(required) or any(len(files.getlist(kind))!=1 for kind in files):
-                raise Invalid("Adjunta un PDF por cada documento de elaboración.")
             saved=set(relevant_documents(c).filter(
                 installment__isnull=True,kind__in=required,
             ).values_list("kind",flat=True))
             missing=set(required)-saved-set(files)
             if missing:
                 raise Invalid("Faltan PDF: "+", ".join(required[kind] for kind in required if kind in missing)+".")
-            for file in files.values():
-                check_file(file)
-            for kind,file in files.items():
-                doc=Document(case=c,kind=kind,name=file.name,uploaded_by=request.user)
-                doc.file.save(file.name,file,save=False)
-                failed_uploads.callback(remove_failed_upload,doc.file.storage,doc.file.name)
-                doc.save()
-                record(c,request.user,"Documento adjuntado: "+required[kind])
+            save_action_documents(c,request.user,files,required,failed_uploads)
             finish_elaboration(c,request.user,agreement,note)
         failed_uploads.pop_all()
     return JsonResponse({"id":c.pk,"version":c.version})
 
 
 @api("POST")
-@transaction.atomic
 def action(request,pk):
-    c,data,p=fetch(request,pk,lock=True),body(request),profile(request)
+    with ExitStack() as failed_uploads:
+        with transaction.atomic():
+            response=apply_action(request,pk,failed_uploads)
+        failed_uploads.pop_all()
+    return response
+
+
+def apply_action(request,pk,failed_uploads):
+    multipart=request.content_type=="multipart/form-data"
+    c,data,p=fetch(request,pk,lock=True),body(request,multipart=multipart),profile(request)
     operation = data.get("action")
+    if request.FILES and operation not in ("advance","pay"):
+        raise Invalid("Confirma el avance o el pago para guardar los PDF de la etapa.")
     if operation=="classify_approval":
         if not can_classify_approval(c,p):
             raise Invalid("Solo Dirección DEA puede completar una clasificación pendiente antes de la aprobación.",403)
@@ -469,11 +500,15 @@ def action(request,pk):
         if not c.documents.filter(kind=BANK_FORM).exists() or data.get("bank_verified") is not True:
             raise Invalid("Confirma los datos bancarios vigentes antes de registrar el pago.")
         part=c.installments.filter(pk=data.get("installment") if type(data.get("installment")) is int else None).first()
-        if not part or part.paid_on or (not c.legacy_payment and part!=active_installment(c)) or not c.documents.filter(installment=part,kind="comprobante").exists():
-            raise Invalid("La cuota debe estar pendiente y contar con comprobante.")
+        if not part or part.paid_on or (not c.legacy_payment and part!=active_installment(c)):
+            raise Invalid("Selecciona la cuota pendiente que corresponde al pago.")
         day=read_date(data.get("paid_on"),"pago")
         if day>timezone.localdate():
             raise Invalid("La fecha de pago no puede ser futura.")
+        if request.FILES:
+            save_action_documents(c,request.user,request.FILES,STAGE_DOCS["pago"],failed_uploads,part)
+        if not c.documents.filter(installment=part,kind="comprobante").exists():
+            raise Invalid("La cuota debe estar pendiente y contar con comprobante.")
         part.paid_on=day
         part.save(update_fields=["paid_on"])
         if not c.installments.filter(paid_on__isnull=True).exists():
@@ -493,15 +528,19 @@ def action(request,pk):
         if c.stage=="presupuesto":
             classification=classify_approval(c,data.get("exceeds_20_utm"))
             note=classification+(" · "+note if note else "")
-        required=STAGE_DOCS.get(c.stage,{})
-        if c.stage=="firma_prestador":
-            # Los expedientes que ya salieron de elaboración conservan sus requisitos originales.
-            originals={"declaracion_simple_firmada":"declaracion_simple","declaracion_consang_firmada":"declaracion_consanguinidad"}
-            required={k:v for k,v in required.items() if k not in originals or c.documents.filter(kind=originals[k]).exists()}
+        part=active_installment(c) if c.stage=="boletas" else None
+        required=required_advance_documents(c,part)
+        if request.FILES:
+            if c.stage=="boletas" and not part:
+                raise Invalid("Selecciona una cuota pendiente.")
+            allowed=required if c.stage=="boletas" else STAGE_DOCS.get(c.stage,{})
+            if can_upload_bank(c,p):
+                allowed=allowed | {BANK_FORM:"Formulario bancario firmado"}
+            save_action_documents(c,request.user,request.FILES,allowed,failed_uploads,part)
         if c.stage=="boletas":
             part=active_installment(c)
             docs=c.documents.filter(installment=part)
-            if not part or not payment_documents(c,part)<=set(docs.values_list("kind",flat=True)):
+            if not part or not set(required)<=set(docs.values_list("kind",flat=True)):
                 raise Invalid("Adjunta la boleta, el certificado de la cuota y el informe final cuando corresponda.")
             last=c.events.order_by("-id").exclude(origin=F("destination")).first()
             if last and last.action=="Respaldos devueltos a la unidad" and not docs.filter(

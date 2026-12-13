@@ -1,0 +1,15 @@
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${FACULTAD_DB_PASSWORD:?Falta la clave de PostgreSQL de la Facultad}
+  backend:
+    image: sitrah-facultad-backend:${FACULTAD_VERSION:?Falta la revisión del despliegue}
+    environment:
+      POSTGRES_PASSWORD: ${FACULTAD_DB_PASSWORD:?Falta la clave de PostgreSQL de la Facultad}
+      DJANGO_SECRET_KEY: ${FACULTAD_SECRET_KEY:?Falta el secreto de Django de la Facultad}
+      DJANGO_ALLOWED_HOSTS: ${FACULTAD_HOST:?Falta el dominio asignado por TI}
+      CSRF_TRUSTED_ORIGINS: https://${FACULTAD_HOST:?Falta el dominio asignado por TI}
+      DJANGO_HTTPS: "1"
+      SITRAH_DEMO: "0"
+  frontend:
+    image: sitrah-facultad-frontend:${FACULTAD_VERSION:?Falta la revisión del despliegue}

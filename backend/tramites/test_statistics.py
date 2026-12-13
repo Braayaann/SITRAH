@@ -17,10 +17,12 @@ class StatisticsTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.unit = Unit.objects.create(name="Unidad de prueba")
-        cls.manager = get_user_model().objects.create_user("academica_estadisticas")
-        Profile.objects.create(user=cls.manager,role="academica",can_manage_users=True)
-        cls.academic = get_user_model().objects.create_user("academica_sin_permiso")
-        Profile.objects.create(user=cls.academic,role="academica")
+        cls.manager = get_user_model().objects.create_user("direccion_dea_estadisticas")
+        Profile.objects.create(user=cls.manager,role="direccion_dea",can_manage_users=True)
+        cls.economic = get_user_model().objects.create_user("direccion_dea_sin_permiso")
+        Profile.objects.create(user=cls.economic,role="direccion_dea")
+        cls.academic = get_user_model().objects.create_user("academica_permiso_anterior")
+        Profile.objects.create(user=cls.academic,role="academica",can_manage_users=True)
 
     def make_case(self,created,stage,stage_since,**kwargs):
         case = Case.objects.create(unit=self.unit,created_by=self.manager,stage=stage,
@@ -33,9 +35,11 @@ class StatisticsTests(TestCase):
                                      action=action,note=note)
         Event.objects.filter(pk=event.pk).update(created_at=when)
 
-    def test_only_authorized_academic_account_can_read_statistics(self):
+    def test_only_authorized_direccion_dea_account_can_read_statistics(self):
         self.assertEqual(self.client.get(self.url).status_code,401)
         self.client.force_login(self.academic)
+        self.assertEqual(self.client.get(self.url).status_code,403)
+        self.client.force_login(self.economic)
         self.assertEqual(self.client.get(self.url).status_code,403)
         self.client.force_login(self.manager)
         self.assertEqual(self.client.get(self.url,{"year":"0"}).status_code,400)

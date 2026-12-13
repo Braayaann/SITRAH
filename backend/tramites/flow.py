@@ -18,6 +18,7 @@ ROLES = {
     "academica": "Dirección Académica", "decanato": "Decanato", "personas": "Gestión de Personas",
     "contabilidad": "Contabilidad", **SPECIALTIES,
 }
+USER_MANAGER_ROLE = "direccion_dea"
 REVIEW = {"documental", "presupuesto", "academica", "decanato", "contabilidad"}
 INITIAL_DOCS = {"memo": "Memo o respaldo de la unidad", "identidad": "Identificación", "cv": "Currículum", "titulo": "Título, grado, alumno regular o afín", "experticia": "Certificado de experticia"}
 STAGE_DOCS = {

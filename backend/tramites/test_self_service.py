@@ -129,7 +129,7 @@ class SelfServiceTest(TestCase):
     def test_manager_updates_recovery_email_and_invalidates_old_links(self):
         token=self.link()
         manager=get_user_model().objects.create_user(username='gestor',password='Gestor-seguro-4729')
-        Profile.objects.create(user=manager,role='academica',can_manage_users=True)
+        Profile.objects.create(user=manager,role='direccion_dea',can_manage_users=True)
         self.client.force_login(manager)
         result=self.client.post(f'/api/manage/accounts/{self.user.profile.pk}/',{
             'action':'update','before':{'role':'requirente','unit':self.user.profile.unit_id,'active':True},

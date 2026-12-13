@@ -23,5 +23,7 @@ class Command(BaseCommand):
             if not name or len(name)>160:
                 raise CommandError("Para un requirente indica --unit con el nombre de la unidad.")
             unit,_=Unit.objects.get_or_create(name=name)
-        Profile.objects.update_or_create(user=user,defaults={"role":options["role"],"unit":unit})
+        role = options["role"]
+        Profile.objects.filter(user=user, can_manage_users=True).exclude(role=role).update(can_manage_users=False)
+        Profile.objects.update_or_create(user=user,defaults={"role":role,"unit":unit})
         self.stdout.write(self.style.SUCCESS("Perfil asignado."))

@@ -1,4 +1,6 @@
 .env
+.env.facultad
+.env.facultad.*
 __pycache__/
 *.py[cod]
 *.sqlite3

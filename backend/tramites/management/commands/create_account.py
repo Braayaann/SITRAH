@@ -1,11 +1,15 @@
-from getpass import getpass
+from getpass import GetPassWarning, getpass
+from pathlib import Path
+from warnings import catch_warnings, simplefilter
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
-from tramites.flow import ROLES
-from tramites.models import Profile, Unit
+from django.db import connection, transaction
+from tramites.flow import ROLES, USER_MANAGER_ROLE
+from tramites.models import AnnualSequence, Case, Profile, Unit
 
 
 class Command(BaseCommand):
@@ -17,17 +21,37 @@ class Command(BaseCommand):
         parser.add_argument("--unit")
         parser.add_argument("--name", required=True)
         parser.add_argument("--email", required=True)
+        parser.add_argument("--administrador-inicial", action="store_true",
+                            help="Crea la primera cuenta de Dirección DEA en una instalación vacía.")
+
+    def verify_initial_installation(self, User):
+        if settings.SITRAH_DEMO:
+            raise CommandError("El alta inicial de la Facultad requiere el modo de demostración desactivado.")
+        if any(model.objects.exists() for model in (User, Profile, Unit, Case, AnnualSequence)):
+            raise CommandError("El alta inicial requiere una base vacía. Se conservaron todas las cuentas y datos.")
+        if any(path.is_file() for path in Path(settings.MEDIA_ROOT).rglob("*")):
+            raise CommandError("El almacenamiento de documentos debe estar vacío para el alta inicial.")
 
     @transaction.atomic
     def handle(self, *args, **options):
         User = get_user_model()
+        initial = options["administrador_inicial"]
+        if initial:
+            if options["role"] != USER_MANAGER_ROLE or options["unit"]:
+                raise CommandError("La cuenta inicial debe ser de Dirección DEA y sin unidad requirente.")
+            self.verify_initial_installation(User)
         if User.objects.filter(username=options["username"]).exists():
             raise CommandError("El usuario ya existe; no se modificó su cuenta.")
         if options["role"] == "requirente" and not options["unit"]:
             raise CommandError("Indica la unidad requirente con --unit.")
-        password = getpass("Contraseña: ")
-        if password != getpass("Repite la contraseña: "):
-            raise CommandError("Las contraseñas no coinciden.")
+        try:
+            with catch_warnings():
+                simplefilter("error", GetPassWarning)
+                password = getpass("Contraseña: ")
+                if password != getpass("Repite la contraseña: "):
+                    raise CommandError("Las contraseñas no coinciden.")
+        except (GetPassWarning, EOFError) as error:
+            raise CommandError("Abre una terminal interactiva para ingresar la contraseña en forma oculta.") from error
         user = User(username=options["username"], first_name=options["name"], email=options["email"])
         try:
             user.full_clean(exclude=["password"])
@@ -36,10 +60,18 @@ class Command(BaseCommand):
             raise CommandError("; ".join(error.messages))
         if len(password) < 12:
             raise CommandError("Usa al menos 12 caracteres.")
+        if initial:
+            if connection.vendor == "postgresql":
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ["tramites.initial_faculty_account"])
+            self.verify_initial_installation(User)
         user.set_password(password)
         user.save()
         unit = None
         if options["role"] == "requirente":
             unit, _ = Unit.objects.get_or_create(name=options["unit"].strip())
-        Profile.objects.create(user=user, role=options["role"], unit=unit)
-        self.stdout.write(self.style.SUCCESS("Cuenta personal creada."))
+        Profile.objects.create(user=user, role=options["role"], unit=unit, can_manage_users=initial)
+        self.stdout.write(self.style.SUCCESS(
+            "Cuenta inicial de Dirección DEA creada con acceso a Gestión de usuarios y Estadísticas."
+            if initial else "Cuenta personal creada."
+        ))

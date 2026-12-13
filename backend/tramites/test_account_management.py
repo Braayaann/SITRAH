@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client, TestCase
 
 from .models import AccountEvent, Profile, Unit
@@ -13,8 +14,9 @@ class AccountManagementTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.unit = Unit.objects.create(name="Unidad ficticia")
-        cls.manager = cls.make_user("direccion_autorizada","academica",can_manage_users=True)
-        cls.academic = cls.make_user("direccion_ordinaria","academica")
+        cls.manager = cls.make_user("direccion_dea_autorizada","direccion_dea",can_manage_users=True)
+        cls.economic = cls.make_user("direccion_dea_ordinaria","direccion_dea")
+        cls.academic = cls.make_user("direccion_academica","academica",can_manage_users=True)
         cls.operator = cls.make_user("operador","requirente",unit=cls.unit)
         cls.staff = cls.make_user("soporte","personas")
         cls.staff.is_staff=True
@@ -34,19 +36,32 @@ class AccountManagementTests(TestCase):
         return {"action":"update","before":{"role":"requirente","unit":self.unit.pk,"active":True},
                 "role":"requirente","unit":self.unit.pk,"active":True,**overrides}
 
-    def test_permission_is_explicit_and_limited_to_academic_management(self):
+    def test_permission_is_explicit_and_limited_to_direccion_dea(self):
         self.assertEqual(self.client.get(self.url).status_code,401)
         self.client.force_login(self.academic)
         self.assertFalse(self.client.get("/api/session/").json()["user"]["can_manage_users"])
         self.assertEqual(self.client.get(self.url).status_code,403)
         self.assertEqual(self.client.post(self.url,self.create_data(),content_type="application/json").status_code,403)
-        call_command("manage_user_access",self.academic.username)
+        with self.assertRaisesMessage(CommandError,"Dirección DEA"):
+            call_command("manage_user_access",self.academic.username)
+        self.client.force_login(self.economic)
+        self.assertFalse(self.client.get("/api/session/").json()["user"]["can_manage_users"])
+        self.assertEqual(self.client.get(self.url).status_code,403)
+        call_command("manage_user_access",self.economic.username)
         self.assertTrue(self.client.get("/api/session/").json()["user"]["can_manage_users"])
         self.assertEqual(self.client.get(self.url).status_code,200)
-        call_command("manage_user_access",self.academic.username,revoke=True)
+        call_command("manage_user_access",self.economic.username,revoke=True)
         self.assertEqual(self.client.get(self.url).status_code,403)
         Profile.objects.filter(user=self.operator).update(can_manage_users=True)
         self.client.force_login(self.operator)
+        self.assertEqual(self.client.get(self.url).status_code,403)
+
+    def test_operational_role_reassignment_does_not_transfer_management(self):
+        self.client.force_login(self.manager)
+        call_command("access",self.manager.username,"direccion_dea")
+        self.assertEqual(self.client.get(self.url).status_code,200)
+        call_command("access",self.manager.username,"academica")
+        call_command("access",self.manager.username,"direccion_dea")
         self.assertEqual(self.client.get(self.url).status_code,403)
 
     def test_creation_requires_unit_and_forces_password_change_before_operating(self):

@@ -3,6 +3,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from .flow import USER_MANAGER_ROLE
+
 class Unit(models.Model):
     name = models.CharField(max_length=160, unique=True)
     active = models.BooleanField(default=True)
@@ -17,7 +19,7 @@ class Profile(models.Model):
 
     @property
     def manages_users(self):
-        return self.role == "academica" and self.can_manage_users
+        return self.role == USER_MANAGER_ROLE and self.can_manage_users
 
 
 class AccountEvent(models.Model):

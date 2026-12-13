@@ -5,7 +5,7 @@ import React, {act, useState, useEffect, useRef} from 'react';
 import {JSDOM} from 'jsdom';
 import {transformWithEsbuild} from 'vite';
 
-async function detailHarness(t) {
+async function detailHarness(t, component = 'Detail') {
   const dom = new JSDOM('<div id="root"></div>', {url: 'http://localhost/'});
   const previous = {};
   for (const [key, value] of Object.entries({
@@ -33,11 +33,12 @@ async function detailHarness(t) {
     .replace(/^import .*;\r?\n/gm, '')
     .replace('export default function', 'function');
   const {code} = await transformWithEsbuild(attachmentSource+'\n'+source, 'main.jsx', {jsx: 'transform'});
-  const Detail = new Function('React', 'useState', 'useEffect', 'useRef',
-    code + '\nreturn Detail;')(React, useState, useEffect, useRef);
+  const Component = new Function('React', 'useState', 'useEffect', 'useRef',
+    code + '\nreturn ' + component + ';')(React, useState, useEffect, useRef);
+  if (component !== 'Detail') return props => act(async()=>root.render(React.createElement(Component,props)));
   const noop = () => {};
   return (ctx, c, busy = false, action = noop, upload = noop) => act(async () => {
-    root.render(React.createElement(Detail, {
+    root.render(React.createElement(Component, {
       ctx, c, busy, back: noop, reload: noop, correct: noop, action, upload,
     }));
   });
@@ -301,53 +302,73 @@ test('history numbers events from the first action while keeping the newest firs
   assert.deepEqual(entries(),[['3','Etapa completada'],['2','Documento adjuntado'],['1','Solicitud ingresada']]);
 });
 
-test('bank and stage PDF controls mark a valid selection and preserve the separate upload payloads', async t => {
+test('stage PDF fields show every document and submit the selected files with the advance', async t => {
   const render = await detailHarness(t);
   const ctx={user:{role:'requirente'},roles:{},specialties:{},stages:[['boletas','Boleta e informe','requirente']]};
   const c={id:12,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'boletas',
     version:1,pending:true,bank:null,can_upload_bank:true,bank_form_present:false,data:{},
     consultations:[],installments:[{id:3,month:'2026-12',amount:5000}],active_installment:3,
     required_payment_documents:['certificado_cuota','boleta'],documents:[],events:[]};
-  const files=[];
-  await render(ctx,c,false,undefined,data=>files.push(data));
+  const sent=[];
+  await render(ctx,c,false,data=>sent.push(data));
   const button=label=>[...document.querySelectorAll('button')].find(b=>b.textContent===label);
-  const bank=button('Subir formulario firmado');
-  const stage=button('Subir documento');
-  assert.equal(bank.disabled,true);
-  assert.equal(stage.disabled,true);
-  const bankInput=bank.form.querySelector('[type=file]');
-  const stageInput=stage.form.querySelector('[type=file]');
-  await act(async()=>{
-    const kind=stage.form.querySelector('[name=kind]');
-    kind.value='boleta';
-    kind.dispatchEvent(new window.Event('change',{bubbles:true}));
-  });
+  const field=name=>document.querySelector('input[type="file"][name="'+name+'"]');
+  const confirm=button('Confirmar acción');
+  assert.equal(confirm.disabled,true);
+  assert.equal(button('Subir documento'),undefined);
+  assert.equal(document.querySelector('select[name="kind"]'),null);
+  assert.deepEqual([...document.querySelectorAll('input[type=file]')].map(input=>input.name).sort(),
+    ['boleta','certificado_cuota','formulario_bancario']);
+  const pdf=name=>new window.File(['%PDF-1.4'],name);
+  await selectPdf(field('formulario_bancario'),pdf('banco.pdf'));
+  await selectPdf(field('boleta'),pdf('boleta.pdf'));
+  await selectPdf(field('certificado_cuota'),pdf('certificado.pdf'));
+  assert.equal(confirm.disabled,false);
+  await act(async()=>field('boleta').closest('.ready').querySelector('.quitar-pdf').click());
+  assert.equal(confirm.disabled,true);
+  assert.deepEqual(sent,[]);
+  await selectPdf(field('boleta'),pdf('boleta.pdf'));
+  await act(async()=>confirm.click());
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].get('formulario_bancario').name,'banco.pdf');
+  assert.equal(sent[0].get('boleta').name,'boleta.pdf');
+  assert.equal(sent[0].get('certificado_cuota').name,'certificado.pdf');
+  assert.equal(JSON.parse(sent[0].get('data')).version,1);
+  assert.equal(JSON.parse(sent[0].get('data')).action,'advance');
 
-  await selectPdf(bankInput,new window.File(['texto sin cabecera'],'mal.pdf'));
-  assert.ok(bankInput.closest('.pdf-attachment').querySelector('[role=alert]'));
-  assert.equal(bank.disabled,true);
-  await selectPdf(bankInput,new window.File(['%PDF-1.4'],'banco.PDF'));
-  assert.match(bankInput.closest('.ready').textContent,/banco\.PDF.*Listo para guardar/);
-  await act(async()=>bankInput.closest('.ready').querySelector('.quitar-pdf').click());
-  assert.equal(bank.disabled,true);
-  assert.doesNotMatch(bank.form.textContent,/banco\.PDF/);
-  await selectPdf(bankInput,new window.File(['%PDF-1.4'],'banco.PDF'));
-  await selectPdf(stageInput,new window.File(['%PDF-1.4'],'boleta.pdf'));
-  assert.equal(files.length,0);
+  await render(ctx,{...c,version:2,pending:false,bank_form_present:true,
+    documents:[{kind:'formulario_bancario',name:'banco.pdf'}]},false,undefined,data=>sent.push(data));
+  const bank=button('Guardar formulario bancario');
+  assert.match(bank.form.querySelector('.ready').textContent,/banco\.pdf.*PDF guardado/);
+  await selectPdf(bank.form.querySelector('[type=file]'),pdf('banco-nuevo.pdf'));
   await act(async()=>bank.click());
-  await act(async()=>stage.click());
-  assert.equal(files[0].get('kind'),'formulario_bancario');
-  assert.equal(files[0].get('file').name,'banco.PDF');
-  assert.equal(files[1].get('kind'),'boleta');
-  assert.equal(files[1].get('installment'),'3');
-  assert.equal(files[1].get('file').name,'boleta.pdf');
+  assert.equal(sent[1].get('kind'),'formulario_bancario');
+  assert.equal(sent[1].get('file').name,'banco-nuevo.pdf');
+});
 
-  await render(ctx,{...c,version:2,bank_form_present:true,documents:[
-    {kind:'formulario_bancario',name:'banco.PDF'},
-    {kind:'boleta',installment_id:3,name:'boleta.pdf'},
-    {kind:'boleta',installment_id:4,name:'otra-cuota.pdf'},
-  ]});
-  assert.match(button('Subir formulario firmado').form.querySelector('.ready').textContent,/banco\.PDF.*PDF guardado/);
-  assert.match(button('Subir documento').form.querySelector('.ready').textContent,/boleta\.pdf.*PDF guardado/);
-  assert.doesNotMatch(button('Subir documento').form.textContent,/otra-cuota/);
+test('the avatar opens the session options and closes them on Escape or selection', async t => {
+  const render=await detailHarness(t,'AccountMenu');
+  const selections=[];
+  await render({name:'Nombre Ficticio',role:'Dirección DEA',
+    onProfile:()=>selections.push('profile'),onExit:()=>selections.push('exit')});
+  const trigger=document.querySelector('.session-avatar');
+  const options=document.querySelector('.session-options');
+  assert.equal(options.hidden,true);
+  assert.equal(trigger.textContent,'NF');
+  await act(async()=>trigger.click());
+  assert.equal(trigger.getAttribute('aria-expanded'),'true');
+  assert.equal(options.hidden,false);
+  const [profile,exit]=options.querySelectorAll('button');
+  assert.equal(profile.textContent,'Ver perfil');
+  assert.equal(exit.textContent,'Cerrar sesión');
+  await act(async()=>{
+    profile.focus();
+    profile.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  });
+  assert.equal(options.hidden,true);
+  assert.equal(document.activeElement,trigger);
+  await act(async()=>{trigger.click();profile.click()});
+  await act(async()=>{trigger.click();exit.click()});
+  assert.equal(options.hidden,true);
+  assert.deepEqual(selections,['profile','exit']);
 });
