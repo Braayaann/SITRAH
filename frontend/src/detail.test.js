@@ -275,7 +275,7 @@ test('the visible case progress distinguishes current, returned, cancelled and c
   await render(ctx,{...c,stage:'pago',closed_at:c.stage_since});
   assert.equal(completed(),3);
   assert.equal(current(),null);
-  assert.match(progress().textContent,/Pagado y cerrado/);
+  assert.match(progress().textContent,/Finalizado/);
 });
 
 test('history numbers events from the first action while keeping the newest first', async t => {
@@ -373,4 +373,33 @@ test('the avatar opens the session options and closes them on Escape or selectio
   await act(async()=>{trigger.click();exit.click()});
   assert.equal(options.hidden,true);
   assert.deepEqual(selections,['profile','exit']);
+});
+
+test('shows current consultation results beside the Academic decision', async t=>{
+  const render=await detailHarness(t);
+  const ctx={user:{role:'academica'},roles:{},specialties:{extension:'Extensión',pregrado:'Pregrado'},
+    stages:[['academica','Dirección Académica','academica']]};
+  const c={id:19,number:'PRUEBA',provider:'Ejemplo',unit:'Unidad',stage:'academica',version:1,pending:true,
+    stage_since:'2026-12-04T15:00:00Z',bank:null,data:{},installments:[],documents:[],events:[],
+    consultations:[
+      {id:1,specialty:'extension',decision:'observed',created_at:'2026-12-04T14:00:00Z',answer:'Respuesta anterior'},
+      {id:2,specialty:'extension',decision:'approved',created_at:'2026-12-04T16:00:00Z',answer:'Visto conforme'},
+      {id:3,specialty:'pregrado',decision:'pending',created_at:'2026-12-04T17:00:00Z'},
+    ]};
+  await render(ctx,c);
+  const panel=document.querySelector('.action-panel .consultation-results');
+  assert.match(panel.textContent,/Extensión.*Visto bueno.*Visto conforme/);
+  assert.match(panel.textContent,/Pregrado.*Pendiente de respuesta/);
+  assert.doesNotMatch(panel.textContent,/Respuesta anterior/);
+});
+
+test('request list displays partial payments and the final state', async t=>{
+  const render=await detailHarness(t,'List');
+  const ctx={user:{role:'requirente'},specialties:{},stages:[['boletas','Boleta','requirente'],['pago','Pago y cierre','contabilidad']]};
+  const row={id:3,number:'PRUEBA',provider:'Ejemplo',unit:'Unidad',stage:'boletas',approved_at:'2026-12-04T15:00:00Z',amount:10000,installment_count:6,paid_installment_count:1};
+  await render({ctx,rows:[row,{...row,id:4,number:'PRUEBA-FINAL',stage:'closed',closed_at:row.approved_at,paid_installment_count:6}],
+    inbox:false,open:()=>{}});
+  const [partial,complete]=document.querySelectorAll('tbody tr');
+  assert.match(partial.textContent,/1 de 6 cuotas pagadas/);
+  assert.match(complete.textContent,/Finalizado.*6 de 6 cuotas pagadas/);
 });

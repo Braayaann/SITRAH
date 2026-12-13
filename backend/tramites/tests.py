@@ -1,10 +1,12 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import patch
+from zipfile import ZipFile
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -15,7 +17,7 @@ from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from .models import AnnualSequence, Case, Consultation, Document, Event, Profile, Unit
 from .release_workflow import next_folio
-from .validation import TEACHING
+from .validation import NO_ACADEMIC_CERTIFICATE, TEACHING
 
 BANK = {"bank_name":"Banco ficticio","account_type":"Corriente","account_number":"000123456","holder":"Persona Ficticia"}
 
@@ -200,6 +202,8 @@ class WorkflowTest(TestCase):
         self.do("return",400,note="No tiene permiso para devolver.")
         self.do("reply",consultation=d["consultations"][0]["id"],decision="observed",note="Aclarar el resultado de aprendizaje.")
         self.login_as("academica")
+        row=self.c.get("/api/cases/").json()["cases"][0]
+        self.assertEqual(row["current_consultations"],{"pregrado":"observed"})
         self.do("advance",400)
         self.do("advance",note="Resultado aclarado con la unidad.")
         self.login_as("decanato")
@@ -260,6 +264,8 @@ class WorkflowTest(TestCase):
         self.do("pay",installment=parts[0],paid_on=timezone.localdate().isoformat(),bank_verified=True)
         self.assertEqual(self.detail()["stage"],"boletas")
         self.login_as("requirente")
+        row=self.c.get("/api/cases/").json()["cases"][0]
+        self.assertEqual((row["paid_installment_count"],row["installment_count"]),(1,2))
         self.do("advance",400)
         result=self.submit_documents("advance",{"boleta":pdf(),"certificado_cuota":pdf(),"informe":pdf(),
             "formulario_bancario":pdf()})
@@ -272,6 +278,8 @@ class WorkflowTest(TestCase):
             paid_on=timezone.localdate().isoformat(),bank_verified=True)
         self.assertEqual(result.status_code,200,result.content)
         self.assertEqual(self.detail()["stage"],"closed")
+        row=self.c.get("/api/cases/").json()["cases"][0]
+        self.assertEqual((row["status"],row["paid_installment_count"]),("closed",2))
         self.assertEqual(self.detail()["agreement"],"C-01")
         self.assertEqual(self.detail()["decree"],"D-01")
         self.assertTrue(Event.objects.filter(action="Respuesta de Pregrado").exists())
@@ -305,6 +313,22 @@ class WorkflowTest(TestCase):
             self.assertEqual(case.payload[key],data[key] if key!="supervisor_identifier" else "12345678-5")
         self.assertEqual(case.bank,{})
         self.assertEqual(case.installments.count(),2)
+
+    @patch("django.utils.timezone.localdate",return_value=date(2026,11,20))
+    def test_academic_attachment_is_waived_only_when_explicitly_unavailable(self,_):
+        self.login_as("requirente")
+        payload=self.updated_payload()
+        def submit(certificate,kinds):
+            data={**payload,"certificate_type":certificate}
+            return self.c.post("/api/cases/",{"data":json.dumps(data),**{kind:pdf() for kind in kinds}})
+        initial=("memo","identidad","cv")
+        self.assertEqual(submit("Título profesional",(*initial,"experticia")).status_code,400)
+        self.assertEqual(submit(NO_ACADEMIC_CERTIFICATE,initial).status_code,400)
+        result=submit(NO_ACADEMIC_CERTIFICATE,(*initial,"experticia"))
+        self.assertEqual(result.status_code,201,result.content)
+        case=Case.objects.get(pk=result.json()["id"])
+        self.assertEqual(case.payload["certificate_type"],NO_ACADEMIC_CERTIFICATE)
+        self.assertFalse(case.documents.filter(kind="titulo").exists())
 
     @patch("django.utils.timezone.localdate",return_value=date(2026,11,20))
     def test_updated_hierarchy_skips_finance_and_supports_internal_calculation(self,_):
@@ -655,17 +679,39 @@ class WorkflowTest(TestCase):
         self.assertEqual(self.detail()["approval_route"],"internal")
         self.assertEqual(self.detail()["stage"],"contraloria")
 
-    def test_institutional_templates_require_session_and_list_only_published_files(self):
-        with TemporaryDirectory() as tmp, self.settings(SITRAH_TEMPLATES_ROOT=tmp):
-            (Path(tmp)/"experticia.docx").write_bytes(b"test template")
-            url="/api/templates/experticia/"
-            self.assertEqual(self.c.get(url).status_code,401)
-            self.login_as("requirente")
-            templates=self.c.get("/api/session/").json()["templates"]
-            self.assertEqual([t["key"] for t in templates if t["available"]],["experticia"])
-            self.assertEqual(b"".join(self.c.get(url).streaming_content),b"test template")
-            self.assertEqual(self.c.get("/api/templates/informe-final/").status_code,404)
-            self.assertEqual(self.c.get("/api/templates/custom/").status_code,404)
+    def test_template_catalog_is_empty_and_only_personas_can_publish_edit_and_remove(self):
+        catalog="/api/templates/"
+        self.assertEqual(self.c.get(catalog).status_code,401)
+        self.login_as("requirente")
+        self.assertEqual(self.c.get(catalog).json(),{"templates":[]})
+        self.assertEqual(self.c.post(catalog,{"title":"Plantilla","file":pdf()}).status_code,403)
+        self.login_as("personas")
+        invalid=SimpleUploadedFile("falso.docx",b"no es un documento Word")
+        self.assertEqual(self.c.post(catalog,{"title":"Plantilla","file":invalid}).status_code,400)
+        created=self.c.post(catalog,{"title":"Memorando","file":pdf()})
+        self.assertEqual(created.status_code,201,created.content)
+        item=created.json()
+        url=f"{catalog}{item['id']}/"
+        self.login_as("requirente")
+        self.assertEqual(self.c.get(catalog).json()["templates"],[item])
+        self.assertTrue(b"".join(self.c.get(url).streaming_content).startswith(b"%PDF-"))
+        self.assertEqual(self.c.post(url,{"title":"Sin permiso","version":item["version"]}).status_code,403)
+        self.assertEqual(self.c.delete(url,{"version":item["version"]},content_type="application/json").status_code,403)
+        self.login_as("personas")
+        with BytesIO() as file:
+            with ZipFile(file,"w") as word:
+                word.writestr("[Content_Types].xml",b'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml')
+                word.writestr("_rels/.rels",b"<Relationships/>")
+                word.writestr("word/document.xml",b"<document/>")
+            word_file=SimpleUploadedFile("nuevo.docx",file.getvalue())
+        updated=self.c.post(url,{"title":"Memorando actualizado","version":item["version"],"file":word_file})
+        self.assertEqual(updated.status_code,200,updated.content)
+        self.assertEqual(updated.json()["filename"],"nuevo.docx")
+        self.assertIn("nuevo.docx",self.c.get(url)["Content-Disposition"])
+        self.assertEqual(self.c.post(url,{"title":"Cambio atrasado","version":item["version"]}).status_code,409)
+        self.assertEqual(self.c.delete(url,{"version":updated.json()["version"]},content_type="application/json").status_code,200)
+        self.assertEqual(self.c.get(url).status_code,404)
+        self.assertEqual(self.c.get(catalog).json(),{"templates":[]})
 
 
 class InitialFacultyAccountTest(TestCase):

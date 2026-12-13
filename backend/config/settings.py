@@ -38,7 +38,6 @@ if os.getenv("DJANGO_HTTPS", "0") == "1":
     CSRF_COOKIE_SECURE = True
 
 SITRAH_FOLIO_PREFIX = os.getenv("SITRAH_FOLIO_PREFIX", "CH")
-SITRAH_TEMPLATES_ROOT = os.getenv("SITRAH_TEMPLATES_ROOT", "")
 
 # Gmail SMTP: las credenciales se configuran en el entorno, nunca en el repositorio.
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'

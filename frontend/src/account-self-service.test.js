@@ -17,13 +17,13 @@ async function harness(t){
   const {createRoot}=await import('react-dom/client');
   const root=createRoot(document.getElementById('root'));
   t.after(async()=>{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(previous)){if(previous[key])Object.defineProperty(globalThis,key,previous[key]);else delete globalThis[key]}});
-  const source=['AccountAvatar.jsx','AccountSelfService.jsx','UserManagement.jsx']
+  const source=['AccountAvatar.jsx','Dialog.jsx','AccountSelfService.jsx','UserManagement.jsx','TemplateCatalog.jsx']
     .map(file=>readFileSync(new URL('./'+file,import.meta.url),'utf8')
       .replace(/^import .*;\r?\n/gm,'').replace('export default function','function').replaceAll('export function','function'))
     .join('\n');
   const {code}=await transformWithEsbuild(source,'AccountSelfService.jsx',{jsx:'transform'});
   const components=new Function('React','useState','useEffect','useLayoutEffect','useRef',
-    code+'\nreturn {Recovery,MyProfile,readRecoveryLink,UserManagement};')(React,useState,useEffect,useLayoutEffect,useRef);
+    code+'\nreturn {Recovery,MyProfile,readRecoveryLink,UserManagement,TemplateCatalog};')(React,useState,useEffect,useLayoutEffect,useRef);
   return {...components,render:async(component,props)=>act(async()=>root.render(React.createElement(component,props)))};
 }
 
@@ -154,4 +154,46 @@ test('manage opens the account editor as a modal and reports failed edits inside
   assert.equal(calls[1].data.email,'nuevo@example.test');
   assert.match(document.querySelector('tbody').textContent,/nuevo@example\.test/);
   assert.deepEqual(notices,['Acceso actualizado.']);
+});
+
+test('Personas can publish and remove a template from a modal while readers can only download',async t=>{
+  const h=await harness(t),notices=[],calls=[];
+  let rows=[];
+  const api=async(path,method='GET',body)=>{
+    if(method==='GET')return {templates:rows};
+    calls.push({path,method,body});
+    if(method==='DELETE'){
+      rows=[];
+      return {id:7};
+    }
+    const entry={id:7,title:body.get('title'),filename:body.get('file').name,version:1};
+    rows=[entry];
+    return entry;
+  };
+  const props={api,onSuccess:message=>notices.push(message),stamp:()=>''};
+  await h.render(h.TemplateCatalog,{...props,canManage:true});
+  assert.match(document.body.textContent,/Aún no hay plantillas publicadas/);
+  const button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent===text);
+  await act(async()=>button('Agregar plantilla').click());
+  const modal=()=>document.querySelector('dialog[open]');
+  const input=modal().querySelector('input[type=file]');
+  modal().querySelector('[name=title]').value='Memorando oficial';
+  await act(async()=>{
+    Object.defineProperty(input,'files',{value:[new window.File(['%PDF-1.4'],'memo.pdf')]});
+    input.dispatchEvent(new window.Event('change',{bubbles:true}));
+  });
+  await act(async()=>button('Publicar plantilla').click());
+  assert.equal(modal(),null);
+  assert.match(document.querySelector('tbody').textContent,/Memorando oficial/);
+  await h.render(h.TemplateCatalog,{...props,canManage:false});
+  assert.equal(button('Gestionar'),undefined);
+  assert.equal(document.querySelector('a[download]').getAttribute('href'),'/api/templates/7/');
+  await h.render(h.TemplateCatalog,{...props,canManage:true});
+  await act(async()=>button('Gestionar').click());
+  await act(async()=>button('Eliminar plantilla').click());
+  assert.equal(calls.length,1);
+  await act(async()=>button('Confirmar eliminación').click());
+  assert.deepEqual(calls[1],{path:'templates/7/',method:'DELETE',body:{version:1}});
+  assert.deepEqual(notices,['Plantilla publicada.','Plantilla eliminada.']);
+  assert.match(document.body.textContent,/Aún no hay plantillas publicadas/);
 });

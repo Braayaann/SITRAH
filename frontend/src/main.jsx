@@ -12,6 +12,7 @@ import Wizard from './RequestWizard.jsx';
 import PdfAttachment from './PdfAttachment.jsx';
 import UserManagement,{TemporaryPassword} from './UserManagement.jsx';
 import StatisticsDashboard from './StatisticsDashboard.jsx';
+import TemplateCatalog from './TemplateCatalog.jsx';
 import MyProfile,{Recovery,readRecoveryLink} from './AccountSelfService.jsx';
 
 let csrf='';
@@ -42,8 +43,9 @@ async function api(path,method='GET',data){
 }
 const nav=[['bandeja','▤','Bandeja de trabajo'],['solicitudes','☷','Solicitudes'],['flujo','⇄','Flujo del proceso'],['formularios','↓','Formularios']];
 const approvalLabel={internal:'Aprobación interna',comptroller:'Contraloría'};
-const status=(c)=>c.cancelled_at?'Cancelado':c.closed_at?'Pagado y cerrado':c.returned_from?'Devuelto a la unidad':'En tramitación';
-const nameOf=(ctx,code)=>ctx.stages.find(s=>s[0]===code)?.[1]||'Cerrado';
+const consultationStatus={pending:'Pendiente de respuesta',approved:'Visto bueno',observed:'Con observaciones',cancelled:'Cancelada'};
+const status=(c)=>c.cancelled_at?'Cancelado':c.closed_at?'Finalizado':c.returned_from?'Devuelto a la unidad':'En tramitación';
+const nameOf=(ctx,code)=>ctx.stages.find(s=>s[0]===code)?.[1]||'Finalizado';
 function ErrorBox({message}){return message?<p className="error" role="alert">{message}</p>:null}
 function Field({label,children,wide=false}){return <label className={wide?'field wide':'field'}>{label}{children}</label>}
 function Login({ctx,onLogin,onSuccess}){
@@ -197,7 +199,7 @@ function App(){
  {page==='flujo'&&<Flow ctx={ctx}/>}
  {page==='usuarios'&&ctx.user.can_manage_users&&<UserManagement api={api} roles={ctx.roles} stamp={stamp} onSuccess={notify}/>}
  {page==='estadisticas'&&ctx.user.can_manage_users&&<StatisticsDashboard api={api} stages={ctx.stages} stamp={stamp}/>}
- {page==='formularios'&&<Templates templates={ctx.templates||[]}/>}
+ {page==='formularios'&&<TemplateCatalog api={api} onSuccess={notify} canManage={ctx.user.role==='personas'} stamp={stamp}/>}
  {page==='perfil'&&<MyProfile api={api} roles={ctx.roles} onSuccess={notify} onSaved={async()=>setCtx(await api('session/'))}/>}
  {['nueva','corregir'].includes(page)&&<Wizard key={page} ctx={ctx} item={page==='corregir'?item:null} busy={busy} submit={(data)=>mutate(page==='corregir'?'cases/'+item.id+'/correct/':'cases/',data,page==='corregir'?'Corrección enviada a la revisión correspondiente.':'Solicitud registrada y enviada a Secretaría DEA.')} cancel={()=>item?open(item.id):go('solicitudes')}/>}
  {page==='detalle'&&item&&<Detail key={item.id} ctx={ctx} c={item} busy={busy} error={error} back={()=>go('solicitudes')} reload={()=>open(item.id)} correct={()=>{setPage('corregir');setError('')}} action={(data)=>{
@@ -265,21 +267,15 @@ function List({ctx,rows,inbox,open,create,refresh}){
  const data=rows.filter(r=>(!inbox||r.pending)&&(stage==='cancelled'?r.cancelled_at:!r.cancelled_at&&(!stage||(stage==='approved'?r.approved_at:r.stage===stage)))&&[r.number,r.provider,r.unit,r.agreement,r.decree].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
  return <><Heading title={inbox?'Bandeja de trabajo':'Solicitudes'} sub={inbox?'Revisa los expedientes que necesitan una acción de tu perfil.':'Consulta el estado, la unidad y los identificadores de cada expediente.'}>{ctx.user.role==='requirente'&&(ctx.intake_open?<button className="primary" onClick={create}>＋ Nueva solicitud</button>:<span className="badge amber">Ingreso cerrado en febrero</span>)}</Heading>
  <div className="stats">{[
-   ['Expedientes vigentes o cerrados',rows.filter(r=>!r.cancelled_at).length,'records'],
+   ['Expedientes vigentes o finalizados',rows.filter(r=>!r.cancelled_at).length,'records'],
    ['Requieren mi acción',rows.filter(r=>r.pending).length,'pending'],
    ['Devueltas',rows.filter(r=>r.status==='returned').length,'returned'],
-   ['Pagadas y cerradas',rows.filter(r=>r.closed_at).length,'paid'],
+   ['Finalizados',rows.filter(r=>r.closed_at).length,'paid'],
  ].map(([label,count,icon])=><div className="stat summary-stat" key={icon}>
    <span>{label}</span><SummaryIcon name={icon}/><b>{String(count).padStart(2,'0')}</b>
  </div>)}</div>
- <section className="panel"><div className="panel-head"><div><h2>{inbox?'Mis pendientes':'Expedientes registrados'}</h2><small>{data.length} {data.length===1?'solicitud':'solicitudes'}</small></div><button onClick={refresh}>↻ Actualizar</button></div><div className="filters"><input aria-label="Buscar solicitudes" placeholder="Buscar por solicitud, prestador, unidad, convenio o decreto" value={q} onChange={e=>setQ(e.target.value)}/><select aria-label="Filtrar por etapa" value={stage} onChange={e=>setStage(e.target.value)}><option value="">En trámite o cerrados</option>{ctx.stages.map(([key,label])=><option key={key} value={key}>{label}</option>)}<option value="closed">Cerrado</option>{!inbox&&<option value="cancelled">Cancelados</option>}<option value="approved">Convenio aprobado</option></select></div>
- <div className="table-wrap"><table><thead><tr><th>Solicitud</th><th>Prestador y unidad</th><th>Etapa actual</th><th>Monto bruto</th><th>Acción</th></tr></thead><tbody>{data.map(r=><tr key={r.id}><td><button className="link" onClick={()=>open(r.id)}>{r.number}</button><small>{r.agreement||'Sin n.º de convenio'}</small></td><td><strong>{r.provider}</strong><small>{r.unit}</small></td><td><span className={'badge '+(r.closed_at?'green':r.returned_from?'amber':'')}>{r.cancelled_at?'Cancelado':approvalLabel[r.approval_route]&&r.stage==='contraloria'?approvalLabel[r.approval_route]:nameOf(ctx,r.stage)}</span>{r.approved_at&&!r.cancelled_at&&ctx.user.role==='requirente'&&<small>Convenio aprobado · Ver documentos</small>}<small>{stamp(r.cancelled_at||r.stage_since)}</small></td><td>{CLP(r.amount)}</td><td><button onClick={()=>open(r.id)}>Ver expediente ↗</button></td></tr>)}</tbody></table>{!data.length&&<p className="empty">No hay solicitudes que coincidan con esta vista.</p>}</div></section></>
-}
-function Templates({templates}){
- return <><Heading title="Formularios" sub="Descarga los formatos institucionales en Word."/>
- <section className="panel pad">{templates.map(({key,label,available})=><div className="line" key={key}>
- <strong>{label}</strong>{available?<a href={'/api/templates/'+key+'/'}>Descargar Word ↓</a>:<span className="muted">Pendiente de publicación</span>}
- </div>)}</section></>;
+ <section className="panel"><div className="panel-head"><div><h2>{inbox?'Mis pendientes':'Expedientes registrados'}</h2><small>{data.length} {data.length===1?'solicitud':'solicitudes'}</small></div><button onClick={refresh}>↻ Actualizar</button></div><div className="filters"><input aria-label="Buscar solicitudes" placeholder="Buscar por solicitud, prestador, unidad, convenio o decreto" value={q} onChange={e=>setQ(e.target.value)}/><select aria-label="Filtrar por etapa" value={stage} onChange={e=>setStage(e.target.value)}><option value="">En trámite o finalizados</option>{ctx.stages.map(([key,label])=><option key={key} value={key}>{label}</option>)}<option value="closed">Finalizado</option>{!inbox&&<option value="cancelled">Cancelados</option>}<option value="approved">Convenio aprobado</option></select></div>
+ <div className="table-wrap"><table><thead><tr><th>Solicitud</th><th>Prestador y unidad</th><th>Etapa actual</th><th>Monto bruto</th><th>Acción</th></tr></thead><tbody>{data.map(r=><tr key={r.id}><td><button className="link" onClick={()=>open(r.id)}>{r.number}</button><small>{r.agreement||'Sin n.º de convenio'}</small></td><td><strong>{r.provider}</strong><small>{r.unit}</small></td><td><span className={'badge '+(r.closed_at?'green':r.returned_from?'amber':'')}>{r.cancelled_at?'Cancelado':r.closed_at?'Finalizado':approvalLabel[r.approval_route]&&r.stage==='contraloria'?approvalLabel[r.approval_route]:nameOf(ctx,r.stage)}</span>{r.approved_at&&!r.cancelled_at&&ctx.user.role==='requirente'&&!r.closed_at&&<small>Convenio aprobado · Ver documentos</small>}{r.installment_count>0&&!r.cancelled_at&&(r.approved_at||r.paid_installment_count>0||r.closed_at)&&<small className="installment-progress">{r.paid_installment_count} de {r.installment_count} {r.installment_count===1?'cuota pagada':'cuotas pagadas'}</small>}{Object.entries(r.current_consultations||{}).map(([specialty,decision])=><small className="row-consultation" key={specialty}>{ctx.specialties[specialty]||specialty} · {consultationStatus[decision]}</small>)}<small>{stamp(r.cancelled_at||r.stage_since)}</small></td><td>{CLP(r.amount)}</td><td><button onClick={()=>open(r.id)}>Ver expediente ↗</button></td></tr>)}</tbody></table>{!data.length&&<p className="empty">No hay solicitudes que coincidan con esta vista.</p>}</div></section></>
 }
 function Flow({ctx}){return <><Heading title="Flujo del proceso" sub="Las etapas de la primera versión siguen el orden confirmado por Dirección DEA."/><div className="flow">{ctx.stages.map(([key,name,role],i)=><article className="panel" key={key}><span className="eyebrow">ETAPA {String(i+1).padStart(2,'0')}</span><h2>{name}</h2><p>{ctx.roles[role]}</p>{key==='academica'&&<span className="badge">Consultas opcionales: {Object.values(ctx.specialties).join(" · ")}</span>}</article>)}</div></>}
 function BankFields({value,change}){
@@ -306,7 +302,7 @@ function CaseProgress({ctx,c,at,pendingCount}){
     : nameOf(ctx,c.stage);
   const completed=c.closed_at?ctx.stages.length:Math.max(0,at);
   const current=at>=0&&!c.cancelled_at&&!c.closed_at;
-  const title=c.cancelled_at?'Cancelado':c.closed_at?'Pagado y cerrado':stageName;
+  const title=c.cancelled_at?'Cancelado':c.closed_at?'Finalizado':stageName;
 
   return <section className="panel case-progress" aria-label="Seguimiento del expediente">
     <header className="case-progress-header">
@@ -315,7 +311,7 @@ function CaseProgress({ctx,c,at,pendingCount}){
           <h2>{title}</h2>
           {current&&<span className="badge">{c.returned_from?'Devuelto a la unidad':'En curso'}</span>}
         </div>
-        <small>{c.cancelled_at?'Última etapa: '+stageName:c.closed_at?'Cerrado el '+stamp(c.closed_at):'Desde '+stamp(c.stage_since)}</small>
+        <small>{c.cancelled_at?'Última etapa: '+stageName:c.closed_at?'Finalizado el '+stamp(c.closed_at):'Desde '+stamp(c.stage_since)}</small>
       </div>
       <div className="case-progress-summary">
         <p><strong>{completed} de {ctx.stages.length}</strong> etapas completadas</p>
@@ -340,6 +336,10 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  const [tab,setTab]=useState('info');
  const d=c.data, at=ctx.stages.findIndex(s=>s[0]===c.stage);
  const pending=c.consultations.filter(q=>q.decision==='pending');
+ const consultationResults=c.stage==='academica'&&ctx.user.role==='academica'
+   ? [...new Map(c.consultations.filter(q=>q.decision!=='cancelled'&&Date.parse(q.created_at)>=Date.parse(c.stage_since))
+     .map(q=>[q.specialty,q])).values()]
+   : [];
  const bankInAction=c.can_upload_bank&&c.pending&&c.stage!=='intake';
  return <><header className="heading case-heading">
    <div className="case-heading-main">
@@ -368,7 +368,7 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  <div className="detail-layout"><section className="panel case-detail"><div className="tabs" role="group" aria-label="Secciones del expediente">{[['info','Información'],['docs','Documentos'],['consultas','Consultas'],...(c.events.length?[['history','Historial']]:[])].map(([k,v])=><button type="button" aria-pressed={tab===k} className={tab===k?'current':''} key={k} onClick={()=>setTab(k)}>{v}</button>)}</div><div className="pad case-pane" key={tab}>
  {tab==='info'&&<CaseInformation data={d} installments={c.installments}/>}
  {tab==='docs'&&<><h2>Documentos del expediente</h2>{c.can_download_bundle&&<p><a href={'/api/cases/'+c.id+'/bundle/'}>Descargar todos los antecedentes (ZIP) ↓</a></p>}{!c.documents.length&&<p className="muted">Todavía no hay documentos disponibles para este perfil.</p>}{c.documents.map(f=><div className="line" key={f.id}><div><strong>{titles[f.kind]}</strong><small>{f.name} · {stamp(f.created_at)}{f.installment_id?' · '+c.installments.find(i=>i.id===f.installment_id)?.month:''}</small></div><a href={'/api/documents/'+f.id+'/'}>Descargar PDF ↓</a></div>)}</>}
- {tab==='consultas'&&<><h2>Consultas académicas</h2>{!c.consultations.length&&<p className="muted">Todavía no hay consultas registradas.</p>}{c.consultations.map(q=><article className="history" key={q.id}><div><strong>{ctx.specialties[q.specialty]||q.specialty}</strong> <span className="badge">{({pending:'Pendiente',approved:'Visto bueno',observed:'Con observaciones',cancelled:'Cancelada'})[q.decision]}</span></div><small>{stamp(q.created_at)}</small><p>{q.question}</p>{q.answer&&<p className="tip">{q.answer}</p>}</article>)}</>}
+ {tab==='consultas'&&<><h2>Consultas académicas</h2>{!c.consultations.length&&<p className="muted">Todavía no hay consultas registradas.</p>}{c.consultations.map(q=><article className="history" key={q.id}><div><strong>{ctx.specialties[q.specialty]||q.specialty}</strong> <span className="badge">{consultationStatus[q.decision]}</span></div><small>{stamp(q.created_at)}</small><p>{q.question}</p>{q.answer&&<p className="tip">{q.answer}</p>}</article>)}</>}
  {tab==='history'&&<CaseHistory ctx={ctx} events={c.events}/>}
  </div></section><div className="detail-actions"><section className="panel pad action-panel"><h2>Acciones de la etapa</h2>
  <dl className="case-action-summary">
@@ -382,11 +382,23 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
  {c.pending&&c.stage==='elaboracion'&&!c.analyst&&<p><button disabled={busy} onClick={()=>action({action:'claim'})}>Tomar expediente</button></p>}
  {c.stage==='boletas'&&c.decree&&<p className="tip">Usa el decreto <strong>{c.decree}</strong> como referencia de la boleta.</p>}
  {c.payment_return_note&&<p className="tip">{c.payment_return_note}</p>}
+ {consultationResults.length>0&&<ConsultationResults consultations={consultationResults} specialties={ctx.specialties}/>}
  {c.pending&&c.stage==='presupuesto'&&c.category===teaching&&<FinancePanel key={'finance:'+c.version} c={c} busy={busy} action={action}/>}
  {c.pending?<Actions key={c.stage==='elaboracion'?c.stage:'actions:'+c.version} ctx={ctx} c={c} busy={busy}
    correct={correct} action={action} bankInAction={bankInAction}/>:<p className="tip">Este expediente no requiere una acción de tu perfil.</p>}</section>
  {c.can_upload_bank&&!bankInAction&&<BankDocument key={'signed-bank:'+c.version} c={c} busy={busy} upload={upload}/>}
  {c.bank!==null&&<BankPanel key={'bank:'+c.version} c={c} busy={busy} action={action}/>}</div></div></>
+}
+function ConsultationResults({consultations,specialties}){
+ return <section className="consultation-results" aria-label="Respuesta de las direcciones consultadas">
+   <h3>Direcciones consultadas</h3>
+   <ul>{consultations.map(q=><li key={q.specialty}>
+     <div><strong>{specialties[q.specialty]||q.specialty}</strong>
+       <span className={'badge '+(q.decision==='approved'?'green':'amber')}>{consultationStatus[q.decision]}</span>
+     </div>
+     {q.answer&&<p>{q.answer}</p>}
+   </li>)}</ul>
+ </section>;
 }
 function CaseHistory({ctx,events}){
   return <>

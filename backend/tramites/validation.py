@@ -13,7 +13,8 @@ class Invalid(Exception):
 
 TEACHING = "Docencia por jerarquía"
 COURSE = "Docencia por curso o diplomado"
-CERTIFICATES = ("Título profesional", "Grado académico", "Alumno regular", "Otro certificado afín")
+NO_ACADEMIC_CERTIFICATE = "Sin respaldo académico"
+CERTIFICATES = ("Título profesional", "Grado académico", "Alumno regular", "Otro certificado afín", NO_ACADEMIC_CERTIFICATE)
 TEACHING_HOURS = ("lective_hours", "non_lective_hours")
 BANK_FIELDS = {"bank_name":"banco", "account_type":"tipo de cuenta", "account_number":"número de cuenta", "holder":"titular de la cuenta"}
 
@@ -173,7 +174,7 @@ def validate_finance(data,start,end):
     return amount, sorted(parts,key=lambda part:part["month"])
 
 def required_docs(payload):
-    return set(INITIAL_DOCS)
+    return set(INITIAL_DOCS) - ({"titulo"} if payload.get("certificate_type")==NO_ACADEMIC_CERTIFICATE else set())
 
 def check_file(file):
     if not 5 <= file.size <= 8*1024*1024 or Path(file.name).suffix.lower() != ".pdf" or file.read(5)!=b"%PDF-":

@@ -1,7 +1,6 @@
 import json
 import logging
 from contextlib import ExitStack
-from pathlib import Path
 from shutil import copyfileobj
 from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
@@ -10,12 +9,12 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import RequestDataTooBig, TooManyFilesSent
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F, Q
+from django.db.models import Count, F, Prefetch, Q
 from django.http import FileResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
 from .flow import STAGES, SPECIALTIES, ROLES, REVIEW, STAGE_DOCS, INITIAL_DOCS
-from .release_workflow import TEMPLATES, approval_route, next_folio, payment_documents
+from .release_workflow import approval_route, next_folio, payment_documents
 from .models import Case, Consultation, Document, Event, Installment, Profile, Unit
 from .validation import Invalid, string, read_date, validate_payload, intake_files, check_file, validate_bank, validate_finance, TEACHING, TEACHING_HOURS
 
@@ -77,28 +76,11 @@ def health(request):
         cursor.execute("SELECT 1")
     return JsonResponse({"status":"ok"})
 
-def template_file(key):
-    root = settings.SITRAH_TEMPLATES_ROOT
-    return Path(root) / f"{key}.docx" if root else None
-
-@api("GET")
-def template_download(request,key):
-    path = template_file(key) if key in TEMPLATES else None
-    if path is None:
-        raise Invalid("Plantilla no disponible.",404)
-    try:
-        return FileResponse(path.open("rb"),as_attachment=True,filename=path.name,
-            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-    except FileNotFoundError:
-        raise Invalid("Plantilla no disponible.",404)
-
 def context(request):
     p = profile(request)
     return {"user": {"name":request.user.get_full_name() or request.user.username, "email":request.user.email, "role":p.role, "unit":p.unit_id,
             "can_manage_users":p.manages_users,"must_change_password":p.must_change_password,"photo_url":p.photo_url} if p else None,
         "roles":ROLES,"stages":STAGES,"specialties":SPECIALTIES,"demo":settings.SITRAH_DEMO,
-        "templates":[{"key":key,"label":label,"available":bool(template_file(key) and template_file(key).is_file())}
-                     for key,label in TEMPLATES.items()] if p else [],
         "csrf":get_token(request), "intake_open":timezone.localdate().month!=2,
         "units":list(Unit.objects.filter(Q(active=True)|Q(pk=p.unit_id)).values("id","name")) if p else []}
 
@@ -198,7 +180,21 @@ def add_file(c,user,kind,f,part=None):
 def cases(request):
     p=profile(request)
     if request.method=="GET":
-        return JsonResponse({"cases":[summary(c,p) for c in scope(p,request.user).select_related("unit").order_by("-created_at")]})
+        visible=scope(p,request.user).select_related("unit").order_by("-created_at")
+        if p.role in SPECIALTIES:
+            return JsonResponse({"cases":[summary(c,p) for c in visible]})
+        visible=visible.annotate(
+            installment_count=Count("installments",distinct=True),
+            paid_installment_count=Count("installments",filter=Q(installments__paid_on__isnull=False),distinct=True),
+        )
+        if p.role=="academica":
+            consultations=Consultation.objects.filter(case__stage="academica", created_at__gte=F("case__stage_since")
+                ).exclude(decision="cancelled").only("case","specialty","decision").order_by("id")
+            visible=visible.prefetch_related(Prefetch("consultations",queryset=consultations,to_attr="current_consultations"))
+        return JsonResponse({"cases":[{
+            **summary(c,p),"installment_count":c.installment_count,"paid_installment_count":c.paid_installment_count,
+            "current_consultations":{q.specialty:q.decision for q in getattr(c,"current_consultations",[])},
+        } for c in visible]})
     if p.role!="requirente" or not p.unit_id or not p.unit.active:
         raise Invalid("Tu perfil no puede crear solicitudes para esta unidad.",403)
     if timezone.localdate().month==2:

@@ -15,7 +15,7 @@ Cuando una etapa pide documentos, selecciona cada PDF en su campo. El recuadro v
 ## Unidad requirente
 
 1. Abre **Nueva solicitud** y completa las secciones de identificación, prestador, actividad, financiamiento cuando corresponda, declaraciones, banco y documentos. Para docencia por jerarquía, Dirección DEA registra el cálculo interno.
-2. Adjunta memo, identificación, currículum, respaldo de título o afín y el **certificado de experticia** por separado. Cada archivo debe ser PDF de hasta 8 MB. Adjunta el formulario bancario firmado si ya lo tienes, o súbelo después desde el expediente.
+2. Adjunta memo, identificación, currículum y el **certificado de experticia**. Adjunta aparte el título, grado, certificado de alumno regular o equivalente. Si la persona carece de todo respaldo aplicable, selecciona **Sin respaldo académico**. Cada archivo debe ser PDF de hasta 8 MB. Adjunta el formulario bancario firmado si ya lo tienes, o súbelo después desde el expediente.
 3. Envía a revisión. Guarda el folio y sigue el avance desde **Solicitudes**. Si te devuelven el expediente, lee el motivo, selecciona **Editar y reenviar** y corrige los antecedentes. Conserva los PDF que siguen vigentes.
 4. Cuando llegue la etapa de firma del prestador, descarga los documentos de elaboración y adjunta los firmados que correspondan. El aviso de aprobación te lleva al decreto y a la documentación del convenio.
 5. Para cada cuota en trámite, adjunta la boleta y su certificado. Usa el modelo intermedio en las cuotas previas y el modelo de cuota única o final en el último pago. En esa última cuota adjunta también el informe final de labores. Si Contabilidad devuelve un respaldo, revisa el motivo y sube el PDF corregido.
@@ -23,7 +23,7 @@ Cuando una etapa pide documentos, selecciona cada PDF en su campo. El recuadro v
 
 ## Secretaría DEA, Dirección DEA, Académica y Decanato
 
-Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o devuelve con motivo. La devolución ordinaria llega al requirente. Dirección DEA registra el monto y cuotas de docencia por jerarquía. Antes de visar presupuesto, responde obligatoriamente «¿Es mayor a 20 UTM?» considerando el monto bruto total: Sí corresponde a Contraloría; No (menor o igual a 20 UTM) corresponde a aprobación interna. Si cambian el monto o los antecedentes financieros, debe confirmar nuevamente la clasificación. Para expedientes anteriores que ya superaron presupuesto sin clasificación, abre Solicitudes y completa «Clasificación pendiente de 20 UTM»; el expediente continúa en su etapa actual. Dirección Académica puede consultar a las direcciones habilitadas y esperar sus respuestas antes de visar. Secretaría o Dirección DEA puede adjuntar el formulario bancario firmado que falte. Usa la versión más reciente del expediente si otro funcionario guardó cambios.
+Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o devuelve con motivo. La devolución ordinaria llega al requirente. Dirección DEA registra el monto y cuotas de docencia por jerarquía. Antes de visar presupuesto, responde obligatoriamente «¿Es mayor a 20 UTM?» considerando el monto bruto total: Sí corresponde a Contraloría; No (menor o igual a 20 UTM) corresponde a aprobación interna. Si cambian el monto o los antecedentes financieros, debe confirmar nuevamente la clasificación. Para expedientes anteriores que ya superaron presupuesto sin clasificación, abre Solicitudes y completa «Clasificación pendiente de 20 UTM»; el expediente continúa en su etapa actual. Dirección Académica puede consultar a las direcciones habilitadas. La bandeja muestra el estado y **Acciones de la etapa** muestra la respuesta de cada dirección antes de visar. Secretaría o Dirección DEA puede adjuntar el formulario bancario firmado que falte. Usa la versión más reciente del expediente si otro funcionario guardó cambios.
 
 ## Gestión de Personas
 
@@ -34,7 +34,7 @@ Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o de
 
 ## Contabilidad
 
-Verifica los documentos de la cuota en trámite y el decreto del expediente. Si un archivo requiere corrección, devuelve con motivo. Tras el visto bueno, adjunta el comprobante de esa cuota y registra la fecha de pago tras cotejar el formulario bancario firmado. El sistema abre la siguiente cuota y cierra el convenio al registrar la última.
+Verifica los documentos de la cuota en trámite y el decreto del expediente. Si un archivo requiere corrección, devuelve con motivo. Tras el visto bueno, adjunta el comprobante de esa cuota y registra la fecha de pago tras cotejar el formulario bancario firmado. El sistema abre la siguiente cuota al registrar el pago. En **Solicitudes** se muestra cuántas cuotas se han pagado. Al registrar la última, el expediente pasa a **Finalizado**.
 
 ## Gestión de usuarios en Dirección DEA
 
@@ -54,7 +54,7 @@ El tablero abre en el año actual, desde el 1 de enero hasta hoy. Usa **Año** p
 
 ## Formularios y soporte
 
-En **Formularios** descarga los modelos oficiales publicados. Si un formato aparece pendiente, solicita la versión aprobada al responsable DEA. Para informar un error, indica rol, folio, paso, hora y mensaje mostrado. Evita incluir datos bancarios o documentos personales en el reporte.
+En **Formularios** descarga las plantillas publicadas. Si tienes el perfil Gestión de Personas, usa **Agregar plantilla** para publicar un PDF o Word (.docx) de hasta 8 MB. Desde **Gestionar** puedes editar su nombre, reemplazar el archivo o retirarla del listado. Para informar un error, indica rol, folio, paso, hora y mensaje mostrado. Evita incluir datos bancarios o documentos personales en el reporte.
 
 ## Capacitación propuesta, semana del 14 de diciembre
 

@@ -1,4 +1,5 @@
-import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
+import Dialog from './Dialog.jsx';
 
 const stateOf = ({role,unit,active}) => ({role,unit,active});
 
@@ -21,29 +22,8 @@ function RoleFields({roles,units,account}) {
   </>;
 }
 
-function AccountDialog({title,busy,onDismiss,children}) {
-  const dialog=useRef(null),heading=useRef(null);
-
-  useLayoutEffect(()=>{
-    const element=dialog.current;
-    element.showModal();
-    heading.current.focus({preventScroll:true});
-    return ()=>element.close();
-  },[]);
-
-  return <dialog className="account-dialog" ref={dialog} aria-labelledby="account-dialog-title"
-    onCancel={event=>{event.preventDefault();onDismiss()}}>
-    <header className="account-dialog-header">
-      <h2 id="account-dialog-title" ref={heading} tabIndex={-1}>{title}</h2>
-      <button type="button" className="account-dialog-close" aria-label="Cerrar ventana"
-        disabled={busy} onClick={onDismiss}>×</button>
-    </header>
-    {children}
-  </dialog>;
-}
-
 function AccountCreationDialog({roles,units,busy,error,onSubmit,onDismiss}) {
-  return <AccountDialog title="Crear cuenta" busy={busy} onDismiss={onDismiss}>
+  return <Dialog title="Crear cuenta" titleId="account-dialog-title" busy={busy} onDismiss={onDismiss}>
     <form className="action-form" onSubmit={onSubmit}>
       <label className="field">Nombre completo<input name="name" maxLength={150} required/></label>
       <label className="field">Usuario<input name="username" autoComplete="off" maxLength={150} required/></label>
@@ -58,11 +38,11 @@ function AccountCreationDialog({roles,units,busy,error,onSubmit,onDismiss}) {
         <button className="primary" disabled={busy}>{busy?'Creando…':'Crear cuenta'}</button>
       </div>
     </form>
-  </AccountDialog>;
+  </Dialog>;
 }
 
 function AccountEditDialog({account,roles,units,busy,error,onSave,onDismiss}) {
-  return <AccountDialog title="Gestionar cuenta" busy={busy} onDismiss={onDismiss}>
+  return <Dialog title="Gestionar cuenta" titleId="account-dialog-title" busy={busy} onDismiss={onDismiss}>
     <p className="account-dialog-identity"><strong>{account.name}</strong><span>{account.username}</span></p>
     {error&&<p className="error" role="alert">{error}</p>}
     <form className="action-form" onSubmit={event=>onSave(event,'update')}>
@@ -92,7 +72,7 @@ function AccountEditDialog({account,roles,units,busy,error,onSave,onDismiss}) {
         <button disabled={busy}>{busy?'Guardando…':'Restablecer contraseña'}</button>
       </form>
     </details>
-  </AccountDialog>;
+  </Dialog>;
 }
 
 export function TemporaryPassword({api,onChanged,onExit,onSuccess}) {

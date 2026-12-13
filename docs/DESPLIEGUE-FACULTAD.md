@@ -10,7 +10,7 @@ La instalación de AWS queda como demostración. El servidor universitario usa e
 
 - La revisión aprobada y el paquete de código. En un equipo con Docker y Buildx, preparar también las imágenes para la arquitectura del servidor. Si TI aún no confirmó la arquitectura y se quieren cubrir ambos casos, preparar `amd64` y `arm64` por separado.
 - El manual por rol, los PDF ficticios para la capacitación y el acceso a AWS probado. Mantener ese material fuera de la instalación de la Facultad.
-- Los valores institucionales que DEA confirme. Sin Word aprobados, las plantillas correspondientes aparecen pendientes de publicación.
+- Los valores institucionales que DEA confirme. Llevar los PDF y Word institucionales aprobados para que Gestión de Personas los publique desde Formularios.
 
 Desde un checkout de la revisión aprobada, generar el paquete de respaldo para una instalación sin conexión a los repositorios de imágenes.
 
@@ -73,7 +73,7 @@ Proteger `.env.facultad` y respaldarlo junto con la base y los documentos. Los p
 2. Instalar Docker y Compose en el host autorizado. Preparar **piloto** con proyecto, puerto, base y medios separados. Usar solo expedientes ficticios. El `compose.yaml` liga el frontend a `127.0.0.1:8080`. Configurar el proxy institucional HTTPS hacia ese puerto y hacer que sobrescriba `X-Forwarded-Proto` y preserve el host. Mantener PostgreSQL, Django y los medios fuera del acceso público.
 3. Crear un `.env` restringido a TI a partir de `.env.example`. Definir secretos aleatorios para `DJANGO_SECRET_KEY` y `POSTGRES_PASSWORD`, preservando el valor operativo del usuario de PostgreSQL si se reutiliza un volumen existente. Fijar `SITRAH_DEMO=0`, `DJANGO_HTTPS=1`, `DJANGO_ALLOWED_HOSTS` con el nombre institucional y `CSRF_TRUSTED_ORIGINS` con el origen HTTPS. Confirmar sincronización horaria y espacio de disco.
 4. Definir `SITRAH_FOLIO_PREFIX`. Aplicar la migración `0007_case_exceeds_20_utm` antes de servir el nuevo código (el arranque Docker ejecuta migrate). Los parámetros anteriores de umbral en pesos dejan de utilizarse. Las rutas ya registradas se conservan. En expedientes que superaron presupuesto sin clasificación, Dirección DEA abre Solicitudes y completa «Clasificación pendiente de 20 UTM» sin cambiar la etapa.
-5. Aprovisionar la carpeta de Word indicada por `SITRAH_TEMPLATES_DIR` y montarla en modo lectura. Nombres habilitados: `memo.docx`, `experticia.docx`, `cuota-unica-final.docx`, `cuota-intermedia.docx`, `informe-final.docx` y `formulario-bancario.docx`. Verificar que el usuario del servicio pueda leer archivos aprobados. La aplicación muestra Pendiente de publicación mientras el archivo no exista.
+5. En **Formularios**, Gestión de Personas publica las plantillas institucionales en PDF o Word (.docx). La nueva biblioteca empieza vacía y los archivos que se publican quedan incluidos en el respaldo de PostgreSQL.
 6. Aprovisionar cuentas con `docker compose exec backend python manage.py create_account <usuario> <rol> --name "<nombre completo>" --email "<correo>"`. Agregar `--unit "<unidad>"` al perfil requirente. Para una cuenta existente, TI puede asignar el perfil con `python manage.py access <usuario> <rol>` dentro del contenedor e incluir la unidad cuando corresponda. Confirmar los perfiles con sus titulares. Aplicada la migración `0009_dea_user_management`, TI habilita ambos apartados para la cuenta nominativa de Roberto con `docker compose exec backend python manage.py manage_user_access <usuario_direccion_dea>`. Su cuenta debe estar activa y conservar el perfil `direccion_dea`. La migración retira permisos anteriores de cuentas ajenas a Dirección DEA y deja la nueva asignación a cargo de TI. Usar `--revoke` para retirar el permiso. Las cuentas operativas creadas o restablecidas desde la web requieren cambiar la contraseña temporal en el próximo ingreso.
 
 ## Ventana autorizada
@@ -100,7 +100,7 @@ Ejecutar desde la revisión validada y usando el mismo proyecto Compose y volúm
    docker compose exec -T backend python manage.py showmigrations tramites
    ```
 
-3. Revisar `/api/health/` por HTTPS, cookies seguras y acceso con cuentas autorizadas. Comparar conteos de expedientes, cuotas y documentos con el respaldo, y comprobar que las migraciones hasta `0009_dea_user_management` estén aplicadas. Probar descarga autorizada y denegación de un expediente ajeno con datos de prueba en el piloto. En producción, usar exclusivamente las verificaciones y los datos que TI autorice.
+3. Revisar `/api/health/` por HTTPS, cookies seguras y acceso con cuentas autorizadas. Comparar conteos de expedientes, cuotas y documentos con el respaldo, y comprobar que las migraciones hasta `0011_template` estén aplicadas. Probar descarga autorizada y denegación de un expediente ajeno con datos de prueba en el piloto. En producción, usar exclusivamente las verificaciones y los datos que TI autorice.
 4. Habilitar el proxy tras la aceptación de TI y DEA. Registrar revisión, hora, responsable, resultados y canal de soporte. Monitorear fallos de ingreso, subida, migración, clasificación y registro de pagos.
 
 ## Rollback y recuperación

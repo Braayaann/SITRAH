@@ -194,3 +194,15 @@ details[open] > summary::after,
 .success-notice .success-notice-close {
   width:32px; height:32px; padding:0; border:0; background:transparent; font-size:1.3rem;
 }
+.template-editor[hidden] { display:none }
+.template-row-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.template-editor .template-remove { justify-self:start; color:#9a2d35 }
+.template-delete-warning { padding:12px; border-radius:8px; background:#fff3df; color:#744500 }
+.template-delete { background:#9a2d35; border-color:#9a2d35; color:white }
+.template-delete:hover:not(:disabled) { background:#7d2028 }
+.consultation-results { padding:12px; margin:12px 0; border:1px solid var(--border); border-radius:8px; background:#f2f7fa }
+.consultation-results h3 { margin:0 0 8px; font-size:1rem }
+.consultation-results ul { list-style:none; padding:0; margin:0; display:grid; gap:8px }
+.consultation-results li > div { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+.consultation-results li p { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere }
+.installment-progress { color:#245d45; font-weight:650 }

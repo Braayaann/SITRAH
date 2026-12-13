@@ -27,7 +27,7 @@ project=sitrah-facultad
 env_file=.env.facultad
 # Do not inherit settings from another deployment or shell.
 unset FACULTAD_HOST FACULTAD_VERSION FACULTAD_SECRET_KEY FACULTAD_DB_PASSWORD SITRAH_PORT
-unset SITRAH_FOLIO_PREFIX SITRAH_APPROVAL_THRESHOLD_CLP SITRAH_APPROVAL_EQUAL_ROUTE SITRAH_TEMPLATES_DIR
+unset SITRAH_FOLIO_PREFIX SITRAH_APPROVAL_THRESHOLD_CLP SITRAH_APPROVAL_EQUAL_ROUTE
 compose=(docker compose --project-name "$project" --env-file "$env_file" -f compose.yaml -f compose.facultad.yaml)
 
 validate_domain() {

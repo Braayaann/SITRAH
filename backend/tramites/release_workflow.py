@@ -8,16 +8,6 @@ from .models import AnnualSequence
 from .validation import Invalid
 
 
-TEMPLATES = {
-    "memo": "Memorando",
-    "experticia": "Certificado de experticia",
-    "cuota-unica-final": "Certificado de boleta para cuota única o final",
-    "cuota-intermedia": "Certificado de boleta para cuota intermedia",
-    "informe-final": "Informe final de labores",
-    "formulario-bancario": "Formulario bancario",
-}
-
-
 def next_folio():
     prefix = settings.SITRAH_FOLIO_PREFIX
     if not re.fullmatch(r"[A-Z][A-Z0-9-]{0,11}", prefix):

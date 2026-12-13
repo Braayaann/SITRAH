@@ -33,6 +33,16 @@ class ProfilePhoto(models.Model):
     version = models.UUIDField(default=uuid.uuid4, editable=False)
 
 
+class Template(models.Model):
+    title = models.CharField(max_length=160)
+    filename = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=110)
+    content = models.BinaryField(editable=False)
+    version = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+    removed_at = models.DateTimeField(null=True, blank=True)
+
+
 class AccountEvent(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
