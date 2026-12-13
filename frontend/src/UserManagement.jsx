@@ -21,20 +21,31 @@ function RoleFields({roles,units,account}) {
   </>;
 }
 
-function AccountCreationDialog({roles,units,busy,error,onSubmit,onDismiss}) {
-  const dialog=useRef(null);
+function AccountDialog({title,busy,onDismiss,children}) {
+  const dialog=useRef(null),heading=useRef(null);
 
   useLayoutEffect(()=>{
     const element=dialog.current;
     element.showModal();
+    heading.current.focus({preventScroll:true});
     return ()=>element.close();
   },[]);
 
   return <dialog className="account-dialog" ref={dialog} aria-labelledby="account-dialog-title"
     onCancel={event=>{event.preventDefault();onDismiss()}}>
-    <h2 id="account-dialog-title">Crear cuenta</h2>
+    <header className="account-dialog-header">
+      <h2 id="account-dialog-title" ref={heading} tabIndex={-1}>{title}</h2>
+      <button type="button" className="account-dialog-close" aria-label="Cerrar ventana"
+        disabled={busy} onClick={onDismiss}>×</button>
+    </header>
+    {children}
+  </dialog>;
+}
+
+function AccountCreationDialog({roles,units,busy,error,onSubmit,onDismiss}) {
+  return <AccountDialog title="Crear cuenta" busy={busy} onDismiss={onDismiss}>
     <form className="action-form" onSubmit={onSubmit}>
-      <label className="field">Nombre completo<input name="name" maxLength={150} required autoFocus/></label>
+      <label className="field">Nombre completo<input name="name" maxLength={150} required/></label>
       <label className="field">Usuario<input name="username" autoComplete="off" maxLength={150} required/></label>
       <label className="field">Correo institucional<input name="email" type="email" maxLength={254} required/></label>
       <RoleFields roles={roles} units={units}/>
@@ -47,7 +58,41 @@ function AccountCreationDialog({roles,units,busy,error,onSubmit,onDismiss}) {
         <button className="primary" disabled={busy}>{busy?'Creando…':'Crear cuenta'}</button>
       </div>
     </form>
-  </dialog>;
+  </AccountDialog>;
+}
+
+function AccountEditDialog({account,roles,units,busy,error,onSave,onDismiss}) {
+  return <AccountDialog title="Gestionar cuenta" busy={busy} onDismiss={onDismiss}>
+    <p className="account-dialog-identity"><strong>{account.name}</strong><span>{account.username}</span></p>
+    {error&&<p className="error" role="alert">{error}</p>}
+    <form className="action-form" onSubmit={event=>onSave(event,'update')}>
+      <fieldset className="account-edit-fields" disabled={busy}>
+        <label className="field">Correo de recuperación
+          <input name="email" type="email" maxLength={254} defaultValue={account.email} required/>
+        </label>
+        <RoleFields account={account} roles={roles} units={units}/>
+        <label className="field">Acceso
+          <select name="active" defaultValue={String(account.active)}>
+            <option value="true">Activo</option>
+            <option value="false">Desactivado</option>
+          </select>
+        </label>
+      </fieldset>
+      <div className="form-actions">
+        <button type="button" disabled={busy} onClick={onDismiss}>Cancelar</button>
+        <button className="primary" disabled={busy}>{busy?'Guardando…':'Guardar acceso'}</button>
+      </div>
+    </form>
+    <details className="account-password-disclosure"><summary>Restablecer contraseña</summary>
+      <form className="action-form" onSubmit={event=>onSave(event,'reset_password')}>
+        <label className="field">Nueva contraseña temporal
+          <input name="password" type="password" autoComplete="new-password" minLength={12}
+            maxLength={200} disabled={busy} required/>
+        </label>
+        <button disabled={busy}>{busy?'Guardando…':'Restablecer contraseña'}</button>
+      </form>
+    </details>
+  </AccountDialog>;
 }
 
 export function TemporaryPassword({api,onChanged,onExit}) {
@@ -89,6 +134,7 @@ export default function UserManagement({api,roles,stamp}) {
   const [filter,setFilter]=useState(''),[unitFilter,setUnitFilter]=useState('');
   const [error,setError]=useState(''),[notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false), saving=useRef(false);
+  const opener=useRef(null),search=useRef(null);
 
   useEffect(()=>{
     let mounted=true;
@@ -96,6 +142,13 @@ export default function UserManagement({api,roles,stamp}) {
       .catch(err=>{if(mounted)setError(err.message)});
     return ()=>{mounted=false};
   },[api]);
+
+  useEffect(()=>{
+    if(selection!==null||busy||!opener.current)return;
+    const target=opener.current.isConnected?opener.current:search.current;
+    target?.focus();
+    opener.current=null;
+  },[selection,busy]);
 
   async function refresh(){
     setError('');
@@ -141,7 +194,13 @@ export default function UserManagement({api,roles,stamp}) {
     (!unitFilter||String(account.unit??'none')===unitFilter)&&
     [account.name,account.username,account.email,roles[account.role]].join(' ').toLowerCase().includes(query))||[];
 
-  function dismissCreation(){
+  function openDialog(event,account){
+    opener.current=event.currentTarget;
+    setError('');
+    setSelection(account);
+  }
+
+  function dismissDialog(){
     if(saving.current)return;
     setSelection(null);
     setError('');
@@ -154,41 +213,19 @@ export default function UserManagement({api,roles,stamp}) {
 
   return <>
     <div className="heading"><div><h1>Gestión de usuarios</h1><p>Administra las cuentas, los perfiles y las unidades.</p></div>
-      {data&&<button className="primary" aria-haspopup="dialog" disabled={busy} onClick={()=>{setError('');setSelection('new')}}>Crear cuenta</button>}
+      {data&&<button className="primary" aria-haspopup="dialog" disabled={busy} onClick={event=>openDialog(event,'new')}>Crear cuenta</button>}
     </div>
-    {!creating&&error&&<p className="error" role="alert">{error}</p>}
+    {!creating&&!selected&&error&&<p className="error" role="alert">{error}</p>}
     {notice&&<p className="notice" role="status">{notice}</p>}
     {!data&&<button onClick={refresh}>Actualizar cuentas</button>}
     {data&&<>
       {creating&&<AccountCreationDialog roles={roles} units={data.units} busy={busy} error={error}
-        onSubmit={event=>save(event,'create')} onDismiss={dismissCreation}/>}
-      {selected&&<section className="panel pad" key={JSON.stringify([selected.id,stateOf(selected)])}>
-        <h2>Editar acceso de {selected.name}</h2>
-        <form className="action-form" onSubmit={event=>save(event,'update')}>
-          <label className="field">Correo de recuperación<input name="email" type="email" maxLength={254} defaultValue={selected.email} required/></label>
-          <RoleFields account={selected} roles={roles} units={data.units}/>
-          <label className="field">Acceso
-            <select name="active" defaultValue={String(selected.active)}>
-              <option value="true">Activo</option><option value="false">Desactivado</option>
-            </select>
-          </label>
-          <div className="form-actions">
-            <button type="button" disabled={busy} onClick={()=>setSelection(null)}>Volver</button>
-            <button className="primary" disabled={busy}>Guardar acceso</button>
-          </div>
-        </form>
-        <details className="account-password-disclosure"><summary>Restablecer contraseña</summary>
-          <form className="action-form" onSubmit={event=>save(event,'reset_password')}>
-            <label className="field">Nueva contraseña temporal
-              <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/>
-            </label>
-            <button disabled={busy}>Restablecer contraseña</button>
-          </form>
-        </details>
-      </section>}
+        onSubmit={event=>save(event,'create')} onDismiss={dismissDialog}/>}
+      {selected&&<AccountEditDialog key={selected.id} account={selected} roles={roles} units={data.units}
+        busy={busy} error={error} onSave={save} onDismiss={dismissDialog}/>}
       <section className="panel">
         <div className="panel-head"><h2>Cuentas operativas</h2><button disabled={busy} onClick={refresh}>Actualizar</button></div>
-        <div className="filters"><input aria-label="Buscar cuentas" placeholder="Buscar por nombre, usuario, correo o perfil"
+        <div className="filters"><input ref={search} aria-label="Buscar cuentas" placeholder="Buscar por nombre, usuario, correo o perfil"
           value={filter} onChange={e=>setFilter(e.target.value)}/>
           <select aria-label="Filtrar por unidad" value={unitFilter} onChange={e=>setUnitFilter(e.target.value)}>
             <option value="">Todas las unidades</option>
@@ -202,7 +239,7 @@ export default function UserManagement({api,roles,stamp}) {
             <td><strong>{account.name}</strong><small>{account.username} · {account.email}</small></td>
             <td>{roles[account.role]}<small>{data.units.find(unit=>unit.id===account.unit)?.name}</small></td>
             <td>{account.active?'Activa':'Desactivada'}{account.password_pending&&<small>Cambio de contraseña pendiente</small>}</td>
-            <td><button disabled={busy} onClick={()=>setSelection(account.id)}>Gestionar</button></td>
+            <td><button aria-haspopup="dialog" disabled={busy} onClick={event=>openDialog(event,account.id)}>Gestionar</button></td>
           </tr>)}</tbody>
         </table>{accounts.length===0&&<p className="empty">No hay cuentas que coincidan con la búsqueda.</p>}</div>
       </section>

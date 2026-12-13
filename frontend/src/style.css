@@ -32,6 +32,15 @@
 .account-dialog::backdrop { background:rgb(20 46 70 / .55) }
 .account-dialog h2 { margin:0 0 10px }
 .account-dialog .action-form { border-top:0; margin:0; padding-top:0 }
+.account-dialog-header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:14px }
+.account-dialog-header h2 { margin:0 }
+.account-dialog-close { width:36px; height:36px; flex:0 0 auto; padding:0; font-size:1.4rem; line-height:1 }
+.account-dialog-identity {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 12px;
+  margin:0 0 16px; padding:10px 12px; border-radius:8px; background:#f0f6fa; overflow-wrap:anywhere;
+}
+.account-dialog-identity span { color:#486578 }
+.account-edit-fields { display:grid; gap:10px; min-width:0; margin:0; padding:0; border:0 }
 
 .statistics-time-chart { display:grid; gap:10px; margin:16px 0 20px }
 .statistics-time-chart h3, .statistics-time-list { margin:0 }
@@ -161,4 +170,4 @@ details[open] > summary::after,
   .case-progress-toggle::after { transition: transform 150ms ease }
 }
 .account-password-disclosure { margin-top: 16px }
-.account-password-disclosure > .action-form { border-top: 0 }
+.account-password-disclosure > .action-form { margin-top: 12px }
