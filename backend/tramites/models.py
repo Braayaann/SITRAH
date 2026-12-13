@@ -21,6 +21,17 @@ class Profile(models.Model):
     def manages_users(self):
         return self.role == USER_MANAGER_ROLE and self.can_manage_users
 
+    @property
+    def photo_url(self):
+        version = ProfilePhoto.objects.filter(profile=self).values_list("version", flat=True).first()
+        return f"/api/account/photo/?v={version}" if version else None
+
+
+class ProfilePhoto(models.Model):
+    profile = models.OneToOneField(Profile, on_delete=models.CASCADE)
+    image = models.BinaryField(editable=False)
+    version = models.UUIDField(default=uuid.uuid4, editable=False)
+
 
 class AccountEvent(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")

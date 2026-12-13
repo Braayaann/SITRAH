@@ -95,7 +95,7 @@ function AccountEditDialog({account,roles,units,busy,error,onSave,onDismiss}) {
   </AccountDialog>;
 }
 
-export function TemporaryPassword({api,onChanged,onExit}) {
+export function TemporaryPassword({api,onChanged,onExit,onSuccess}) {
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
 
   async function submit(event) {
@@ -110,6 +110,7 @@ export function TemporaryPassword({api,onChanged,onExit}) {
     setBusy(true);
     try{
       await api('account/password/','POST',{current_password:data.current_password,password:data.password});
+      onSuccess('Contraseña actualizada.');
       await onChanged();
     }catch(err){setError(err.message)}finally{setBusy(false)}
   }
@@ -129,10 +130,10 @@ export function TemporaryPassword({api,onChanged,onExit}) {
   </section></main>;
 }
 
-export default function UserManagement({api,roles,stamp}) {
+export default function UserManagement({api,roles,stamp,onSuccess}) {
   const [data,setData]=useState(null),[selection,setSelection]=useState(null);
   const [filter,setFilter]=useState(''),[unitFilter,setUnitFilter]=useState('');
-  const [error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [error,setError]=useState('');
   const [busy,setBusy]=useState(false), saving=useRef(false);
   const opener=useRef(null),search=useRef(null);
 
@@ -166,7 +167,6 @@ export default function UserManagement({api,roles,stamp}) {
     saving.current=true;
     setBusy(true);
     setError('');
-    setNotice('');
     try{
       const details={...values,unit:values.unit?Number(values.unit):null};
       const path=selected?'manage/accounts/'+selected.id+'/':'manage/accounts/';
@@ -178,7 +178,7 @@ export default function UserManagement({api,roles,stamp}) {
       setData(current=>({...current,accounts:[...current.accounts.filter(account=>account.id!==updated.id),updated]
         .sort((a,b)=>a.username.localeCompare(b.username))}));
       setSelection(null);
-      setNotice(action==='reset_password'?'Contraseña temporal restablecida.':
+      onSuccess(action==='reset_password'?'Contraseña temporal restablecida.':
         selected?'Acceso actualizado.':'Cuenta creada.');
       await refresh();
     }catch(err){setError(err.message)}finally{
@@ -216,7 +216,6 @@ export default function UserManagement({api,roles,stamp}) {
       {data&&<button className="primary" aria-haspopup="dialog" disabled={busy} onClick={event=>openDialog(event,'new')}>Crear cuenta</button>}
     </div>
     {!creating&&!selected&&error&&<p className="error" role="alert">{error}</p>}
-    {notice&&<p className="notice" role="status">{notice}</p>}
     {!data&&<button onClick={refresh}>Actualizar cuentas</button>}
     {data&&<>
       {creating&&<AccountCreationDialog roles={roles} units={data.units} busy={busy} error={error}

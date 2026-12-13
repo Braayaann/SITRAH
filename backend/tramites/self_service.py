@@ -1,6 +1,10 @@
 import logging
 from datetime import timedelta
+from io import BytesIO
 from urllib.parse import urlencode, urlsplit
+from uuid import uuid4
+
+from PIL import Image, ImageOps
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -9,7 +13,7 @@ from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import transaction
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.encoding import force_bytes
@@ -17,7 +21,7 @@ from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
 from .account_management import new_password, revoke_sessions
 from .flow import ROLES
-from .models import AccountEvent, Profile, RecoveryThrottle
+from .models import AccountEvent, Profile, ProfilePhoto, RecoveryThrottle
 from .validation import Invalid, string
 from .views import api, body
 
@@ -132,7 +136,7 @@ def confirm_recovery(request):
 def own_summary(p):
     user = p.user
     return {'username':user.username,'first_name':user.first_name,'last_name':user.last_name,
-            'email':user.email,'role':p.role,'unit':p.unit.name if p.unit_id else None}
+            'email':user.email,'role':p.role,'unit':p.unit.name if p.unit_id else None,'photo_url':p.photo_url}
 
 
 @api('GET','POST')
@@ -150,3 +154,46 @@ def own_profile(request):
             p.user.save(update_fields=['first_name','last_name'])
             AccountEvent.objects.create(actor=p.user,account=p.user,action='Perfil personal actualizado')
     return JsonResponse(own_summary(p))
+
+
+def encode_photo(file):
+    if not file or file.size > 5 * 1024 * 1024:
+        raise Invalid('Selecciona una foto JPG, PNG o WebP de hasta 5 MB.')
+    try:
+        with Image.open(file, formats=('JPEG', 'PNG', 'WEBP')) as source:
+            if source.width * source.height > 16_000_000 or getattr(source, 'is_animated', False):
+                raise Invalid('Selecciona una imagen fija de hasta 16 megapíxeles.')
+            source.thumbnail((384, 384))
+            photo = ImageOps.exif_transpose(source).convert('RGBA')
+            output = BytesIO()
+            photo.save(output, format='WEBP', quality=85)
+            return output.getvalue()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise Invalid('Selecciona una foto JPG, PNG o WebP válida.')
+
+
+@api('GET','POST','DELETE')
+def own_photo(request):
+    if request.method=='GET':
+        photo = ProfilePhoto.objects.filter(profile__user=request.user).values_list('image', flat=True).first()
+        if photo is None:
+            raise Invalid('La cuenta no tiene una foto de perfil.',404)
+        return HttpResponse(bytes(photo), content_type='image/webp')
+
+    image = None
+    if request.method=='POST':
+        uploads = request.FILES.getlist('photo')
+        if set(request.FILES)!={'photo'} or len(uploads)!=1:
+            raise Invalid('Selecciona una sola foto.')
+        image = encode_photo(uploads[0])
+
+    with transaction.atomic():
+        p = Profile.objects.select_for_update().get(user=request.user)
+        if image is None:
+            removed, _ = ProfilePhoto.objects.filter(profile=p).delete()
+            if removed:
+                AccountEvent.objects.create(actor=request.user,account=request.user,action='Foto de perfil retirada')
+        else:
+            ProfilePhoto.objects.update_or_create(profile=p,defaults={'image':image,'version':uuid4()})
+            AccountEvent.objects.create(actor=request.user,account=request.user,action='Foto de perfil actualizada')
+        return JsonResponse({'photo_url':p.photo_url})

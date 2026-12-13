@@ -1,11 +1,14 @@
 import re
 from datetime import timedelta
+from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
+from PIL import Image
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 
 from .models import AccountEvent, Profile, RecoveryThrottle, Unit
@@ -107,6 +110,37 @@ class SelfServiceTest(TestCase):
         self.assertEqual(self.user.first_name,'Nombre nuevo')
         self.assertEqual(self.user.email,'persona@example.test')
         self.assertFalse(self.user.is_staff)
+
+    def test_profile_photo_is_private_and_gets_a_new_url_on_replacement(self):
+        url='/api/account/photo/'
+        self.assertEqual(self.client.get(url).status_code,401)
+        self.client.force_login(self.user)
+        self.assertIsNone(self.client.get('/api/session/').json()['user']['photo_url'])
+        rejected=SimpleUploadedFile('fake.png',b'<svg></svg>',content_type='image/png')
+        self.assertEqual(self.client.post(url,{'photo':rejected}).status_code,400)
+        with BytesIO() as content:
+            Image.new('RGBA',(640,480),'blue').save(content,format='PNG')
+            pixels=content.getvalue()
+        def upload():
+            return self.client.post(url,{'photo':SimpleUploadedFile('portrait.png',pixels,content_type='image/png')})
+        first=upload()
+        self.assertEqual(first.status_code,200,first.content)
+        photo_url=first.json()['photo_url']
+        self.assertEqual(self.client.get('/api/account/profile/').json()['photo_url'],photo_url)
+        response=self.client.get(photo_url)
+        self.assertEqual(response['Content-Type'],'image/webp')
+        self.assertEqual(response['Cache-Control'],'private, no-store')
+        with Image.open(BytesIO(response.content)) as saved:
+            self.assertEqual(saved.size,(384,288))
+        other=get_user_model().objects.create_user(username='otro_perfil')
+        Profile.objects.create(user=other,role='direccion_dea',can_manage_users=True)
+        other_client=Client()
+        other_client.force_login(other)
+        self.assertEqual(other_client.get(photo_url).status_code,404)
+        replacement=upload()
+        self.assertNotEqual(replacement.json()['photo_url'],photo_url)
+        self.assertIsNone(self.client.delete(url).json()['photo_url'])
+        self.assertEqual(self.client.get(url).status_code,404)
 
     def test_password_change_keeps_current_session_and_revokes_other_sessions(self):
         self.client.force_login(self.user)

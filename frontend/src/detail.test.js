@@ -29,9 +29,11 @@ async function detailHarness(t, component = 'Detail') {
   const source = readFileSync(new URL('./main.jsx', import.meta.url), 'utf8')
     .replace(/^import .*;\r?\n/gm, '')
     .replace(/^createRoot\(document.getElementById\('root'\)\).*;\r?$/m, '');
-  const attachmentSource = readFileSync(new URL('./PdfAttachment.jsx', import.meta.url), 'utf8')
-    .replace(/^import .*;\r?\n/gm, '')
-    .replace('export default function', 'function');
+  const attachmentSource = ['PdfAttachment.jsx','AccountAvatar.jsx'].map(file=>
+    readFileSync(new URL('./'+file, import.meta.url), 'utf8')
+      .replace(/^import .*;\r?\n/gm, '')
+      .replace('export default function', 'function')
+  ).join('\n');
   const {code} = await transformWithEsbuild(attachmentSource+'\n'+source, 'main.jsx', {jsx: 'transform'});
   const Component = new Function('React', 'useState', 'useEffect', 'useRef',
     code + '\nreturn ' + component + ';')(React, useState, useEffect, useRef);

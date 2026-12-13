@@ -7,6 +7,7 @@ import './executive.css';
 import facultyPhoto from './assets/facultad-filosofia.jpeg';
 import facultyPhotoLarge from './assets/facultad-filosofia-pantalla.webp';
 import facultyLogo from './assets/logo-facultad-filosofia.png';
+import AccountAvatar from './AccountAvatar.jsx';
 import Wizard from './RequestWizard.jsx';
 import PdfAttachment from './PdfAttachment.jsx';
 import UserManagement,{TemporaryPassword} from './UserManagement.jsx';
@@ -45,7 +46,7 @@ const status=(c)=>c.cancelled_at?'Cancelado':c.closed_at?'Pagado y cerrado':c.re
 const nameOf=(ctx,code)=>ctx.stages.find(s=>s[0]===code)?.[1]||'Cerrado';
 function ErrorBox({message}){return message?<p className="error" role="alert">{message}</p>:null}
 function Field({label,children,wide=false}){return <label className={wide?'field wide':'field'}>{label}{children}</label>}
-function Login({ctx,onLogin}){
+function Login({ctx,onLogin,onSuccess}){
   const [forgot,setForgot]=useState(false);
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
@@ -75,7 +76,7 @@ function Login({ctx,onLogin}){
     }
   }
 
-  if(forgot)return <Recovery api={api} onBack={()=>setForgot(false)}/>;
+  if(forgot)return <Recovery api={api} onBack={()=>setForgot(false)} onSuccess={onSuccess}/>;
   return <main className="login-page">
     <section className="login-brand" aria-labelledby="login-faculty">
       <img className="login-photo" src={facultyPhoto}
@@ -122,56 +123,97 @@ function Login({ctx,onLogin}){
     </section>
   </main>;
 }
+const actionNotice={
+  advance:'Etapa confirmada.',
+  pay:'Pago registrado.',
+  return:'Solicitud devuelta con observaciones.',
+  cancel:'Expediente cancelado.',
+  recover:'Expediente recuperado.',
+  bank:'Datos bancarios guardados.',
+  claim:'Expediente asignado.',
+  finance:'Cálculo docente guardado.',
+  consult:'Consulta enviada.',
+  reply:'Respuesta registrada.',
+  observe_approval:'Observación de Contraloría registrada.',
+  classify_approval:'Clasificación de 20 UTM guardada.',
+};
+function SuccessNotice({notice,dismiss}){
+ return <div className={'success-notice'+(notice?' visible':'')}>
+   {notice&&<span className="success-notice-icon" aria-hidden="true">✓</span>}
+   <span role="status" aria-atomic="true">{notice?.message}</span>
+   {notice&&<button type="button" className="success-notice-close" aria-label="Cerrar confirmación" onClick={dismiss}>×</button>}
+ </div>;
+}
 function App(){
  const [recovery,setRecovery]=useState(readRecoveryLink);
  useEffect(()=>{if(recovery)window.history.replaceState(null,'',window.location.pathname+window.location.search)},[]);
- const [ctx,setCtx]=useState(null),[page,setPage]=useState('bandeja'),[rows,setRows]=useState([]),[item,setItem]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+ const [ctx,setCtx]=useState(null),[page,setPage]=useState('bandeja'),[rows,setRows]=useState([]),[item,setItem]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(null),[busy,setBusy]=useState(false);
  const mutationPending=useRef(false);
  async function refresh(){setRows((await api('cases/')).cases)}
  function fail(err){setError(err.message)}
- function go(p){setPage(p);setItem(null);setError('');setNotice('')}
+ function go(p){setPage(p);setItem(null);setError('')}
+ function notify(message){setNotice({message})}
+ function withNotice(content){return <>{content}<SuccessNotice notice={notice} dismiss={()=>setNotice(null)}/></>}
  useEffect(()=>{api('session/').then(setCtx).catch(fail)},[]);
  useEffect(()=>{if(ctx?.user&&!ctx.user.must_change_password)refresh().catch(fail)},[ctx?.user?.role,ctx?.user?.must_change_password]);
- async function open(id){setError('');setNotice('');try{setItem(await api('cases/'+id+'/'));setPage('detalle');window.scrollTo(0,0)}catch(err){fail(err)}}
+ useEffect(()=>{
+   if(!notice)return;
+   const timer=window.setTimeout(()=>setNotice(null),8000);
+   return ()=>window.clearTimeout(timer);
+ },[notice]);
+ async function open(id){setError('');try{setItem(await api('cases/'+id+'/'));setPage('detalle');window.scrollTo(0,0)}catch(err){fail(err)}}
  async function mutate(path,data,msg){
    if(mutationPending.current)return false;
-   mutationPending.current=true;setBusy(true);setError('');setNotice('');
-   try{const out=await api(path,'POST',data);await open(out.id);await refresh();setNotice(msg);return true}
+   mutationPending.current=true;setBusy(true);setError('');setNotice(null);
+   try{
+     const out=await api(path,'POST',data);
+     notify(msg);
+     await open(out.id);
+     await refresh().catch(fail);
+     return true;
+   }
    catch(err){fail(err);return false}finally{mutationPending.current=false;setBusy(false)}
  }
- async function exit(){setError('');try{setCtx(await api('logout/','POST',{}));setRows([]);go('bandeja')}catch(err){fail(err)}}
+ async function exit(confirm=true){
+   setError('');
+   try{
+     setCtx(await api('logout/','POST',{}));
+     setRows([]);go('bandeja');
+     if(confirm!==false)notify('Sesión cerrada.');
+   }catch(err){fail(err)}
+ }
  if(!ctx)return <div className="loading"><h1>Gestión de honorarios</h1>{error?<ErrorBox message={error}/>:<p>Cargando el sistema…</p>}</div>;
- if(recovery)return <Recovery api={api} link={recovery} onBack={async()=>{setRecovery(null);await exit()}}/>;
- if(!ctx.user)return <Login ctx={ctx} onLogin={setCtx}/>;
- if(ctx.user.must_change_password)return <TemporaryPassword api={api} onChanged={async()=>setCtx(await api('session/'))} onExit={exit}/>;
+ if(recovery)return withNotice(<Recovery api={api} link={recovery} onSuccess={notify} onBack={async()=>{setRecovery(null);await exit(false)}}/>);
+ if(!ctx.user)return withNotice(<Login ctx={ctx} onLogin={session=>{setCtx(session);notify('Sesión iniciada.')}} onSuccess={notify}/>);
+ if(ctx.user.must_change_password)return withNotice(<TemporaryPassword api={api} onSuccess={notify}
+   onChanged={async()=>setCtx(await api('session/'))} onExit={exit}/>);
  const title={perfil:'Mi perfil',usuarios:'Gestión de usuarios',estadisticas:'Estadísticas',bandeja:'Bandeja de trabajo',solicitudes:'Solicitudes',flujo:'Flujo del proceso',formularios:'Formularios',nueva:'Nueva solicitud',detalle:'Expediente',corregir:'Corregir solicitud'}[page];
- return <div className="app"><aside className="side"><div className="side-brand">
+ return withNotice(<div className="app"><aside className="side"><div className="side-brand">
    <img src={facultyLogo} width="612" height="235" alt="Facultad de Filosofía y Humanidades, Universidad de Chile"/>
  </div><div className="side-label">TRAMITACIÓN</div><nav>{nav.map(([id,icon,name])=><button key={id} className={page===id?'selected':''} onClick={()=>go(id)}><span>{icon}</span>{name}</button>)}{ctx.user.can_manage_users&&<><button className={page==='usuarios'?'selected':''} onClick={()=>go('usuarios')}><span>♙</span>Gestión de usuarios</button><button className={page==='estadisticas'?'selected':''} onClick={()=>go('estadisticas')}><span>▥</span>Estadísticas</button></>}{ctx.user.role==='requirente'&&ctx.intake_open&&<button className={page==='nueva'?'selected':''} onClick={()=>go('nueva')}><span>＋</span>Nueva solicitud</button>}</nav><div className="side-footer">UNIVERSIDAD DE CHILE<br/><span>Facultad de Filosofía y Humanidades</span></div></aside>
- <div className="workspace"><header><div>Gestión de honorarios <span className="slash">/</span> <b>{title}</b></div><AccountMenu name={ctx.user.name} role={ctx.roles[ctx.user.role]} onProfile={()=>go('perfil')} onExit={exit}/></header>
- <main className="workspace-main">{ctx.demo&&<div className="demo"><span>●</span> Entorno de demostración <span>·</span> Utiliza solamente información ficticia</div>}<ErrorBox message={error}/>{notice&&<p className="notice" role="status">{notice}</p>}
+ <div className="workspace"><header><div>Gestión de honorarios <span className="slash">/</span> <b>{title}</b></div><AccountMenu name={ctx.user.name} photoUrl={ctx.user.photo_url} role={ctx.roles[ctx.user.role]} onProfile={()=>go('perfil')} onExit={exit}/></header>
+ <main className="workspace-main">{ctx.demo&&<div className="demo"><span>●</span> Entorno de demostración <span>·</span> Utiliza solamente información ficticia</div>}<ErrorBox message={error}/>
  {['bandeja','solicitudes'].includes(page)&&<List key={page} ctx={ctx} rows={rows} inbox={page==='bandeja'} open={open} create={()=>go('nueva')} refresh={()=>refresh().catch(fail)}/>}
  {page==='flujo'&&<Flow ctx={ctx}/>}
- {page==='usuarios'&&ctx.user.can_manage_users&&<UserManagement api={api} roles={ctx.roles} stamp={stamp}/>}
+ {page==='usuarios'&&ctx.user.can_manage_users&&<UserManagement api={api} roles={ctx.roles} stamp={stamp} onSuccess={notify}/>}
  {page==='estadisticas'&&ctx.user.can_manage_users&&<StatisticsDashboard api={api} stages={ctx.stages} stamp={stamp}/>}
  {page==='formularios'&&<Templates templates={ctx.templates||[]}/>}
- {page==='perfil'&&<MyProfile api={api} roles={ctx.roles} onSaved={async()=>setCtx(await api('session/'))}/>}
+ {page==='perfil'&&<MyProfile api={api} roles={ctx.roles} onSuccess={notify} onSaved={async()=>setCtx(await api('session/'))}/>}
  {['nueva','corregir'].includes(page)&&<Wizard key={page} ctx={ctx} item={page==='corregir'?item:null} busy={busy} submit={(data)=>mutate(page==='corregir'?'cases/'+item.id+'/correct/':'cases/',data,page==='corregir'?'Corrección enviada a la revisión correspondiente.':'Solicitud registrada y enviada a Secretaría DEA.')} cancel={()=>item?open(item.id):go('solicitudes')}/>}
- {page==='detalle'&&item&&<Detail key={item.id} ctx={ctx} c={item} busy={busy} error={error} back={()=>go('solicitudes')} reload={()=>open(item.id)} correct={()=>{setPage('corregir');setError('');setNotice('')}} action={(data)=>{
+ {page==='detalle'&&item&&<Detail key={item.id} ctx={ctx} c={item} busy={busy} error={error} back={()=>go('solicitudes')} reload={()=>open(item.id)} correct={()=>{setPage('corregir');setError('')}} action={(data)=>{
    if(data instanceof FormData){
      const elaborating=item.stage==='elaboracion';
-     return mutate('cases/'+item.id+(elaborating?'/elaboration/':'/action/'),data,
-       elaborating?'Elaboración guardada. Los PDF están en Documentos.':'Acción registrada. Los PDF están en Documentos.');
+     const message=elaborating?'Elaboración guardada.':(actionNotice[JSON.parse(data.get('data')).action]||'Acción registrada.');
+     return mutate('cases/'+item.id+(elaborating?'/elaboration/':'/action/'),data,message+' Los PDF están en Documentos.');
    }
-   return mutate('cases/'+item.id+'/action/',{version:item.version,...data},'Acción registrada.');
+   return mutate('cases/'+item.id+'/action/',{version:item.version,...data},actionNotice[data.action]||'Acción registrada.');
  }} upload={(fd)=>{fd.set('version',item.version);return mutate('cases/'+item.id+'/documents/',fd,'Formulario bancario guardado.')}}/>}
- <footer><span>Facultad de Filosofía y Humanidades · Universidad de Chile</span></footer></main></div></div>
+ <footer><span>Facultad de Filosofía y Humanidades · Universidad de Chile</span></footer></main></div></div>);
 }
-function AccountMenu({name,role,onProfile,onExit}){
+function AccountMenu({name,photoUrl,role,onProfile,onExit}){
  const [open,setOpen]=useState(false);
  const menu=useRef(null);
  const trigger=useRef(null);
- const initials=name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
 
  useEffect(()=>{
    if(!open)return;
@@ -196,7 +238,7 @@ function AccountMenu({name,role,onProfile,onExit}){
    <span className="session-account-name"><b>{name}</b><small>{role}</small></span>
    <button type="button" className="session-avatar" ref={trigger} aria-label={'Opciones de sesión de '+name}
      aria-expanded={open} aria-controls="session-options" onClick={()=>setOpen(value=>!value)}>
-     <span aria-hidden="true">{initials}</span>
+     <AccountAvatar name={name} photoUrl={photoUrl}/>
    </button>
    <div id="session-options" className="session-options" hidden={!open}>
      <button type="button" onClick={()=>select(onProfile)}>Ver perfil</button>

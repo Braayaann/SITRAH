@@ -109,6 +109,11 @@
   font-weight: 750;
 }
 .session-account .session-avatar[aria-expanded="true"] { border-color: #568ab0; background: #dbeaf5 }
+.account-avatar {
+  display:grid; place-items:center; width:100%; height:100%; overflow:hidden;
+  border-radius:50%; background:#e6f0f8; color:#245c83; font-weight:750;
+}
+.account-avatar img { display:block; width:100%; height:100%; object-fit:cover }
 .session-options {
   position: absolute;
   z-index: 5;
@@ -171,3 +176,21 @@ details[open] > summary::after,
 }
 .account-password-disclosure { margin-top: 16px }
 .account-password-disclosure > .action-form { margin-top: 12px }
+
+.success-notice {
+  position:fixed; z-index:30; right:20px; bottom:20px;
+  right:max(20px,env(safe-area-inset-right)); bottom:max(20px,env(safe-area-inset-bottom));
+}
+.success-notice.visible {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px;
+  width:min(390px,calc(100vw - 40px)); min-height:58px; padding:10px 12px;
+  border:1px solid #b9d9c7; border-radius:12px; background:#f1faf4; color:#1d5136;
+  font-weight:650; box-shadow:0 8px 24px rgb(20 46 70 / .15);
+}
+.success-notice-icon {
+  display:grid; place-items:center; width:28px; height:28px;
+  border-radius:50%; background:#dcefe3; font-size:1rem;
+}
+.success-notice .success-notice-close {
+  width:32px; height:32px; padding:0; border:0; background:transparent; font-size:1.3rem;
+}

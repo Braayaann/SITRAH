@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import AccountAvatar from './AccountAvatar.jsx';
 import './account-self-service.css';
 
 export function readRecoveryLink(){
@@ -7,8 +8,8 @@ export function readRecoveryLink(){
   return {uid:values.get('uid')||'',token:values.get('token')||''};
 }
 
-export function Recovery({api,link=null,onBack}){
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+export function Recovery({api,link=null,onBack,onSuccess}){
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [valid,setValid]=useState(link?null:true),[done,setDone]=useState(false);
   const pending=useRef(false);
   useEffect(()=>{
@@ -25,8 +26,14 @@ export function Recovery({api,link=null,onBack}){
     if(link&&values.password!==values.confirmation){setError('Las contraseñas nuevas no coinciden.');return;}
     pending.current=true;setBusy(true);setError('');
     try{
-      if(link){await api('account/recovery/confirm/','POST',{...link,...values});setDone(true);setMessage('Contraseña actualizada. Inicia sesión con tu nueva contraseña.');}
-      else{const result=await api('account/recovery/','POST',values);setMessage(result.message);}
+      if(link){
+        await api('account/recovery/confirm/','POST',{...link,...values});
+        onSuccess('Contraseña actualizada.');
+      }else{
+        const result=await api('account/recovery/','POST',values);
+        onSuccess(result.message);
+      }
+      setDone(true);
     }catch(err){setError(err.message)}finally{pending.current=false;setBusy(false)}
   }
   return <main className="account-access recovery-page"><section className="panel pad" aria-labelledby="recovery-title">
@@ -35,8 +42,8 @@ export function Recovery({api,link=null,onBack}){
     {!link&&<p>Ingresa el correo registrado en tu cuenta. Te enviaremos un enlace para crear una nueva contraseña.</p>}
     {link&&valid===null&&<p role="status">Comprobando enlace…</p>}
     {error&&<p className="error" role="alert">{error}</p>}
-    {message&&<p className="notice" role="status">{message}</p>}
-    {valid&&!done&&!(message&&!link)&&<form className="action-form" onSubmit={submit}>
+    {done&&<p className="tip">{link?'Ya puedes iniciar sesión con tu nueva contraseña.':'Si la cuenta está habilitada, revisa la bandeja de entrada y la carpeta de Spam.'}</p>}
+    {valid&&!done&&<form className="action-form" onSubmit={submit}>
       {link?<><label className="field">Nueva contraseña<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/></label>
         <label className="field">Repite la nueva contraseña<input name="confirmation" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/></label>
         <p className="muted">Usa al menos 12 caracteres. Evita contraseñas comunes o basadas en tus datos personales.</p></>
@@ -48,25 +55,85 @@ export function Recovery({api,link=null,onBack}){
   </section></main>;
 }
 
-export default function MyProfile({api,roles,onSaved}){
-  const [data,setData]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+function PhotoSettings({data,busy,onSave}) {
+  const [selection,setSelection]=useState(null),[preview,setPreview]=useState(null),[error,setError]=useState('');
+  const input=useRef(null);
+  const name=[data.first_name,data.last_name].filter(Boolean).join(' ')||data.username;
+  useEffect(()=>{
+    if(!selection){setPreview(null);return}
+    const url=window.URL.createObjectURL(selection);
+    setPreview(url);
+    return ()=>window.URL.revokeObjectURL(url);
+  },[selection]);
+  function choose(event){
+    const file=event.currentTarget.files[0];
+    event.currentTarget.value='';
+    if(!file)return;
+    if(!/\.(jpe?g|png|webp)$/i.test(file.name)||file.size>5*1024*1024){
+      setSelection(null);
+      setError('Selecciona una foto JPG, PNG o WebP de hasta 5 MB.');
+      return;
+    }
+    setError('');
+    setSelection(file);
+  }
+  async function submit(event){
+    event.preventDefault();
+    if(selection&&await onSave(selection))setSelection(null);
+  }
+  return <form className="profile-photo-form" onSubmit={submit}>
+    <AccountAvatar name={name} photoUrl={preview||data.photo_url} className="profile-photo-preview"/>
+    <div>
+      <h3>Foto de perfil</h3>
+      <p className="muted">JPG, PNG o WebP de hasta 5 MB.</p>
+      {selection&&<p className="profile-photo-filename">{selection.name}</p>}
+      <input type="file" ref={input} hidden accept="image/jpeg,image/png,image/webp" onChange={choose}/>
+      <div className="profile-photo-actions">
+        <button type="button" disabled={busy} onClick={()=>input.current.click()}>{data.photo_url?'Cambiar foto':'Elegir foto'}</button>
+        {selection?<><button type="submit" className="primary" disabled={busy}>Guardar foto</button>
+          <button type="button" className="link" disabled={busy} onClick={()=>{setSelection(null);setError('')}}>Quitar selección</button></>
+          :data.photo_url&&<button type="button" className="link" disabled={busy} onClick={()=>{setError('');onSave(null)}}>Quitar foto</button>}
+      </div>
+      {error&&<p className="error" role="alert">{error}</p>}
+    </div>
+  </form>;
+}
+
+export default function MyProfile({api,roles,onSaved,onSuccess}){
+  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const pending=useRef(false);
   useEffect(()=>{let active=true;api('account/profile/').then(result=>{if(active)setData(result)}).catch(err=>{if(active)setError(err.message)});return()=>{active=false}},[api]);
   async function save(event,password=false){
     event.preventDefault();if(pending.current)return;
     const form=event.currentTarget,values=Object.fromEntries(new FormData(form));
     if(password&&values.password!==values.confirmation){setError('Las contraseñas nuevas no coinciden.');return;}
-    pending.current=true;setBusy(true);setError('');setNotice('');
+    pending.current=true;setBusy(true);setError('');
     try{
       const result=await api(password?'account/password/':'account/profile/','POST',values);
       if(password)form.reset();else setData(result);
-      await onSaved();setNotice(password?'Contraseña actualizada. Las otras sesiones se cerraron.':'Perfil actualizado.');
+      onSuccess(password?'Contraseña actualizada. Las otras sesiones se cerraron.':'Perfil actualizado.');
+      await onSaved();
     }catch(err){setError(err.message)}finally{pending.current=false;setBusy(false)}
   }
+  async function savePhoto(file){
+    if(pending.current)return false;
+    pending.current=true;setBusy(true);setError('');
+    try{
+      const form=file?new FormData():undefined;
+      if(form)form.set('photo',file);
+      const result=await api('account/photo/',file?'POST':'DELETE',form);
+      setData(current=>({...current,photo_url:result.photo_url}));
+      onSuccess(file?'Foto de perfil guardada.':'Foto de perfil retirada.');
+      await onSaved().catch(err=>setError(err.message));
+      return true;
+    }catch(err){setError(err.message);return false}finally{pending.current=false;setBusy(false)}
+  }
   return <><div className="heading"><div><span className="eyebrow">MI CUENTA</span><h1>Mi perfil</h1><p>Revisa tus datos y administra tu contraseña.</p></div></div>
-    {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}
+    {error&&<p className="error" role="alert">{error}</p>}
     {!data?<p>Cargando perfil…</p>:<div className="profile-grid">
-      <section className="panel pad"><h2>Datos personales</h2><form className="action-form" onSubmit={event=>save(event)}>
+      <section className="panel pad"><h2>Datos personales</h2>
+      <PhotoSettings data={data} busy={busy} onSave={savePhoto}/>
+      <form className="action-form" onSubmit={event=>save(event)}>
         <label className="field">Nombre<input name="first_name" autoComplete="given-name" defaultValue={data.first_name} maxLength={150} required/></label>
         <label className="field">Apellidos<input name="last_name" autoComplete="family-name" defaultValue={data.last_name} maxLength={150}/></label>
         <button className="primary" disabled={busy}>Guardar perfil</button>

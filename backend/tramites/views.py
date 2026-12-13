@@ -95,7 +95,7 @@ def template_download(request,key):
 def context(request):
     p = profile(request)
     return {"user": {"name":request.user.get_full_name() or request.user.username, "email":request.user.email, "role":p.role, "unit":p.unit_id,
-            "can_manage_users":p.manages_users,"must_change_password":p.must_change_password} if p else None,
+            "can_manage_users":p.manages_users,"must_change_password":p.must_change_password,"photo_url":p.photo_url} if p else None,
         "roles":ROLES,"stages":STAGES,"specialties":SPECIALTIES,"demo":settings.SITRAH_DEMO,
         "templates":[{"key":key,"label":label,"available":bool(template_file(key) and template_file(key).is_file())}
                      for key,label in TEMPLATES.items()] if p else [],

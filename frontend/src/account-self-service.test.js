@@ -17,7 +17,7 @@ async function harness(t){
   const {createRoot}=await import('react-dom/client');
   const root=createRoot(document.getElementById('root'));
   t.after(async()=>{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(previous)){if(previous[key])Object.defineProperty(globalThis,key,previous[key]);else delete globalThis[key]}});
-  const source=['AccountSelfService.jsx','UserManagement.jsx']
+  const source=['AccountAvatar.jsx','AccountSelfService.jsx','UserManagement.jsx']
     .map(file=>readFileSync(new URL('./'+file,import.meta.url),'utf8')
       .replace(/^import .*;\r?\n/gm,'').replace('export default function','function').replaceAll('export function','function'))
     .join('\n');
@@ -28,20 +28,20 @@ async function harness(t){
 }
 
 test('recovery requests a link and displays the generic result',async t=>{
-  const h=await harness(t),calls=[];
+  const h=await harness(t),calls=[],notices=[];
   const api=async(...args)=>{calls.push(args);return {message:'Si el correo corresponde a una cuenta, recibirás un enlace.'}};
-  await h.render(h.Recovery,{api,onBack:()=>{}});
+  await h.render(h.Recovery,{api,onBack:()=>{},onSuccess:message=>notices.push(message)});
   document.querySelector('[name=email]').value='persona@example.test';
   await act(async()=>document.querySelector('form').requestSubmit());
   assert.deepEqual(calls,[['account/recovery/','POST',{email:'persona@example.test'}]]);
-  assert.match(document.querySelector('[role=status]').textContent,/Si el correo corresponde/);
+  assert.match(notices[0],/Si el correo corresponde/);
   assert.equal(document.querySelector('form'),null);
 });
 
 test('reset rejects mismatching passwords and submits the link once matching',async t=>{
-  const h=await harness(t),calls=[],link={uid:'MQ',token:'example-token'};
+  const h=await harness(t),calls=[],notices=[],link={uid:'MQ',token:'example-token'};
   const api=async(...args)=>{calls.push(args);return {valid:true}};
-  await h.render(h.Recovery,{api,link,onBack:()=>{}});
+  await h.render(h.Recovery,{api,link,onBack:()=>{},onSuccess:message=>notices.push(message)});
   document.querySelector('[name=password]').value='Clave-nueva-de-prueba-124';
   document.querySelector('[name=confirmation]').value='Contraseña-distinta-123';
   await act(async()=>document.querySelector('form').requestSubmit());
@@ -52,7 +52,7 @@ test('reset rejects mismatching passwords and submits the link once matching',as
   assert.equal(calls[1][0],'account/recovery/confirm/');
   assert.deepEqual(calls[1][2],{...link,password:'Clave-nueva-de-prueba-124',confirmation:'Clave-nueva-de-prueba-124'});
   assert.equal(document.querySelector('form'),null);
-  assert.match(document.querySelector('[role=status]').textContent,/Contraseña actualizada/);
+  assert.deepEqual(notices,['Contraseña actualizada.']);
 });
 
 test('expired links show an actionable error without password inputs',async t=>{
@@ -67,7 +67,9 @@ test('own profile edits names and changes the password with current credentials'
   const data={username:'persona',first_name:'Persona',last_name:'Ficticia',email:'persona@example.test',role:'requirente',unit:'Unidad'};
   const api=async(...args)=>{calls.push(args);return data};
   let refreshed=0;
-  await h.render(h.MyProfile,{api,roles:{requirente:'Unidad requirente'},onSaved:async()=>refreshed++});
+  const notices=[];
+  await h.render(h.MyProfile,{api,roles:{requirente:'Unidad requirente'},onSaved:async()=>refreshed++,
+    onSuccess:message=>notices.push(message)});
   assert.equal(document.querySelector('[name=email]'),null);
   document.querySelector('[name=first_name]').value='Nombre nuevo';
   await act(async()=>document.querySelector('[name=first_name]').form.requestSubmit());
@@ -80,6 +82,36 @@ test('own profile edits names and changes the password with current credentials'
   assert.equal(calls[2][2].current_password,'Actual-clave-1234');
   assert.equal(document.querySelector('[name=password]').value,'');
   assert.equal(refreshed,2);
+  assert.equal(notices.length,2);
+});
+
+test('profile photo previews the selection, confirms a saved photo, and restores initials on removal',async t=>{
+  const h=await harness(t),notices=[],calls=[];
+  window.URL.createObjectURL=()=> 'blob:profile-photo-preview';
+  window.URL.revokeObjectURL=()=> {};
+  const photoUrl='/api/account/photo/?v=example';
+  const profile={username:'persona',first_name:'Persona',last_name:'Ficticia',role:'requirente',photo_url:null};
+  const api=async(path,method='GET',body)=>{
+    if(method==='GET')return profile;
+    calls.push({path,method,body});
+    return {photo_url:method==='POST'?photoUrl:null};
+  };
+  await h.render(h.MyProfile,{api,roles:{},onSaved:async()=>{},onSuccess:message=>notices.push(message)});
+  const avatar=()=>document.querySelector('.profile-photo-preview');
+  assert.equal(avatar().textContent,'PF');
+  const input=document.querySelector('input[type=file]');
+  await act(async()=>{
+    Object.defineProperty(input,'files',{value:[new window.File(['foto'],'foto.png',{type:'image/png'})]});
+    input.dispatchEvent(new window.Event('change',{bubbles:true}));
+  });
+  assert.equal(avatar().querySelector('img').getAttribute('src'),'blob:profile-photo-preview');
+  await act(async()=>input.form.requestSubmit());
+  assert.equal(calls[0].body.get('photo').name,'foto.png');
+  assert.equal(avatar().querySelector('img').getAttribute('src'),photoUrl);
+  await act(async()=>[...input.form.querySelectorAll('button')].find(button=>button.textContent==='Quitar foto').click());
+  assert.equal(calls[1].method,'DELETE');
+  assert.equal(avatar().textContent,'PF');
+  assert.deepEqual(notices,['Foto de perfil guardada.','Foto de perfil retirada.']);
 });
 
 test('manage opens the account editor as a modal and reports failed edits inside it',async t=>{
@@ -93,7 +125,8 @@ test('manage opens the account editor as a modal and reports failed edits inside
     account={...account,email:data.email};
     return account;
   };
-  await h.render(h.UserManagement,{api,roles:{academica:'Dirección Académica'},stamp:()=>''});
+  const notices=[];
+  await h.render(h.UserManagement,{api,roles:{academica:'Dirección Académica'},stamp:()=>'',onSuccess:message=>notices.push(message)});
   const manage=document.querySelector('tbody button');
   const dialog=()=>document.querySelector('dialog[open]');
   assert.equal(document.querySelector('[name=role]'),null);
@@ -112,6 +145,7 @@ test('manage opens the account editor as a modal and reports failed edits inside
   email.value='nuevo@example.test';
   await act(async()=>email.form.requestSubmit());
   assert.match(dialog().querySelector('[role=alert]').textContent,/No fue posible guardar/);
+  assert.deepEqual(notices,[]);
   assert.equal(email.value,'nuevo@example.test');
   await act(async()=>email.form.requestSubmit());
   assert.equal(dialog(),null);
@@ -119,4 +153,5 @@ test('manage opens the account editor as a modal and reports failed edits inside
   assert.equal(calls[1].path,'manage/accounts/1/');
   assert.equal(calls[1].data.email,'nuevo@example.test');
   assert.match(document.querySelector('tbody').textContent,/nuevo@example\.test/);
+  assert.deepEqual(notices,['Acceso actualizado.']);
 });
