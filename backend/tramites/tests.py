@@ -49,7 +49,7 @@ class WorkflowTest(TestCase):
         cls.unit=Unit.objects.create(name="Unidad A")
         other=Unit.objects.create(name="Unidad B")
         for role in ("requirente","secretaria_dea","direccion_dea","academica","decanato","personas","contabilidad","extension","pregrado","postgrado"):
-            u=get_user_model().objects.create_user(username=role)
+            u=get_user_model().objects.create_user(username=role,email=f"{role}@example.test")
             Profile.objects.create(user=u,role=role,unit=cls.unit if role=="requirente" else None)
         u=get_user_model().objects.create_user(username="otra_unidad")
         Profile.objects.create(user=u,role="requirente",unit=other)
@@ -443,7 +443,7 @@ class WorkflowTest(TestCase):
         c=Client(enforce_csrf_checks=True)
         self.assertEqual(c.get("/api/cases/").status_code,401)
 
-        data={"username":"academica","password":"una-clave-prueba"}
+        data={"email":u.email,"password":"una-clave-prueba"}
         self.assertEqual(c.post("/api/login/",data,content_type="application/json").status_code,403)
         token=c.get("/api/session/").json()["csrf"]
         login=c.post("/api/login/",data,content_type="application/json",HTTP_X_CSRFTOKEN=token)
@@ -485,10 +485,10 @@ class WorkflowTest(TestCase):
 
     def test_retired_roles_cannot_sign_in_or_keep_session_access(self):
         for role in ("admin",):
-            user=get_user_model().objects.create_user(username=role,password="retired-test-only")
+            user=get_user_model().objects.create_user(username=role,email=f"{role}@example.test",password="retired-test-only")
             Profile.objects.create(user=user,role=role)
             self.c.logout()
-            response=self.c.post("/api/login/",{"username":role,"password":"retired-test-only"},content_type="application/json")
+            response=self.c.post("/api/login/",{"email":user.email,"password":"retired-test-only"},content_type="application/json")
             self.assertEqual(response.status_code,401)
             self.c.force_login(user)
             self.assertIsNone(self.c.get("/api/session/").json()["user"])
@@ -499,7 +499,7 @@ class WorkflowTest(TestCase):
         user.set_password("extension-test-only")
         user.save()
         self.c.logout()
-        response=self.c.post("/api/login/",{"username":"extension","password":"extension-test-only"},content_type="application/json")
+        response=self.c.post("/api/login/",{"email":user.email,"password":"extension-test-only"},content_type="application/json")
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.json()["user"]["role"],"extension")
         self.assertEqual(self.c.get("/api/cases/").json()["cases"],[])

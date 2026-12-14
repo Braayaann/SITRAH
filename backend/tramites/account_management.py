@@ -13,6 +13,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 
 from .flow import ROLES
+from .identity import account_email
 from .models import AccountEvent, Profile, Unit
 from .validation import Invalid, string
 from .views import api, body, profile
@@ -112,7 +113,7 @@ def accounts(request):
     user = User(
         username=string(data,"username","usuario",150),
         first_name=string(data,"name","nombre",150),
-        email=string(data,"email","correo",254),
+        email=account_email(data.get("email")),
     )
     try:
         user.full_clean(exclude=["password"])
@@ -145,12 +146,7 @@ def edit_account(request,pk):
             raise Invalid("Indica si la cuenta debe quedar habilitada.")
         target.role, target.unit_id = role, unit
         if "email" in data:
-            email=string(data,"email","correo registrado",254)
-            from django.core.validators import validate_email
-            try:
-                validate_email(email)
-            except ValidationError:
-                raise Invalid("Ingresa un correo válido.")
+            email=account_email(data.get("email"),exclude_user=target.user_id)
             if email!=target.user.email:
                 previous_email=target.user.email
                 target.user.email=email

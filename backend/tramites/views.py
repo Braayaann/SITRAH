@@ -6,7 +6,9 @@ from tempfile import SpooledTemporaryFile
 from zipfile import ZipFile
 from functools import wraps
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.core.exceptions import RequestDataTooBig, TooManyFilesSent
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, F, Prefetch, Q
@@ -81,6 +83,9 @@ def context(request):
     return {"user": {"name":request.user.get_full_name() or request.user.username, "email":request.user.email, "role":p.role, "unit":p.unit_id,
             "can_manage_users":p.manages_users,"must_change_password":p.must_change_password,"photo_url":p.photo_url} if p else None,
         "roles":ROLES,"stages":STAGES,"specialties":SPECIALTIES,"demo":settings.SITRAH_DEMO,
+        "demo_accounts":{u.username:u.email for u in get_user_model().objects.filter(
+            username__in=ROLES,is_active=True,profile__role__in=ROLES).exclude(email='').select_related('profile')
+            if u.username==u.profile.role} if settings.SITRAH_DEMO else {},
         "csrf":get_token(request), "intake_open":timezone.localdate().month!=2,
         "units":list(Unit.objects.filter(Q(active=True)|Q(pk=p.unit_id)).values("id","name")) if p else []}
 
@@ -91,9 +96,24 @@ def session(request):
 @api("POST",auth=False)
 def sign_in(request):
     data = body(request)
-    user = authenticate(request, username=string(data,"username","usuario",150),password=string(data,"password","contraseña",200))
+    error="Correo o contraseña incorrectos."
+    email=data.get('email')
+    if not isinstance(email,str) or len(email.strip())>254:
+        raise Invalid(error,401)
+    email=email.strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        raise Invalid(error,401)
+    password=string(data,"password","contraseña",200)
+    candidates=list(get_user_model().objects.filter(email__iexact=email)[:2])
+    # Nunca elegir una cuenta arbitrariamente si existen correos históricos duplicados.
+    if len(candidates)!=1:
+        get_user_model()().set_password(password)
+        raise Invalid(error,401)
+    user = authenticate(request, username=candidates[0].username,password=password)
     if not user or not Profile.objects.filter(user=user,role__in=ROLES).exists():
-        raise Invalid("Usuario o contraseña incorrectos.",401)
+        raise Invalid(error,401)
     login(request,user)
     return JsonResponse(context(request))
 

@@ -52,13 +52,13 @@ function Login({ctx,onLogin,onSuccess}){
   const [forgot,setForgot]=useState(false);
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
-  const [username,setUsername] = useState('');
+  const [email,setEmail] = useState('');
   const [passwordVisible,setPasswordVisible] = useState(false);
   const passwordInput = useRef(null);
   const passwordAction = passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña';
 
   function selectDemoAccount(role){
-    setUsername(role);
+    setEmail(ctx.demo_accounts?.[role]||'');
     passwordInput.current.value='Sitrah-Demo-2026';
     setPasswordVisible(false);
     setMessage('');
@@ -95,9 +95,9 @@ function Login({ctx,onLogin,onSuccess}){
         <img className="login-faculty-logo" src={facultyLogo} width="612" height="235" alt="Facultad de Filosofía y Humanidades, Universidad de Chile"/>
         <p className="login-system">Sistema de Tramitación de Honorarios</p>
         <h2 id="login-title">Iniciar sesión</h2>
-        <p className="login-intro">Ingresa con tu cuenta asignada.</p>
+        <p className="login-intro">Ingresa con tu correo registrado y contraseña.</p>
         <form onSubmit={enter}>
-          <Field label="Usuario"><input name="username" autoComplete="username" required value={username} onChange={event=>setUsername(event.target.value)}/></Field>
+          <Field label="Correo electrónico"><input name="email" type="email" autoComplete="username" maxLength={254} required value={email} onChange={event=>setEmail(event.target.value)}/></Field>
           <div className="field">
             <label htmlFor="login-password">Contraseña</label>
             <div className="login-password-control">
@@ -119,7 +119,7 @@ function Login({ctx,onLogin,onSuccess}){
         {ctx.demo&&<details open className="login-demo">
           <summary>Cuentas de demostración</summary>
           <p>Selecciona un perfil de prueba y presiona Ingresar.</p>
-          <div className="demo-users">{Object.entries(ctx.roles).map(([role,label])=><button type="button" key={role} title={role} onClick={()=>selectDemoAccount(role)}>{label}</button>)}</div>
+          <div className="demo-users">{Object.entries(ctx.roles).map(([role,label])=><button type="button" key={role} title={ctx.demo_accounts?.[role]||'Cuenta demo sin correo registrado'} disabled={!ctx.demo_accounts?.[role]} onClick={()=>selectDemoAccount(role)}>{label}</button>)}</div>
         </details>}
       </div>
     </section>

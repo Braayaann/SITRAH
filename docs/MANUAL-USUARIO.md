@@ -1,5 +1,11 @@
 # Manual de usuario SITRAH
 
+## Iniciar sesión con correo
+
+Ingresa el **correo electrónico registrado** y tu contraseña. El acceso ya no utiliza el identificador interno de usuario. No se distinguen mayúsculas y minúsculas en el correo. Cada cuenta debe tener un correo propio; si no lo tiene o está duplicado, solicita su actualización al administrador. Las contraseñas y solicitudes anteriores se conservan.
+
+En demostración, los botones de perfiles completan el correo de la cuenta demo seleccionada. Sus direcciones de ejemplo terminan en `@demo.sitrah.test` y no sirven para recibir mensajes reales.
+
 ## Mi perfil y recuperación de contraseña
 
 Pulsa el avatar del encabezado para abrir **Ver perfil** o **Cerrar sesión**. Desde el perfil puedes editar nombre y apellidos, consultar correo, rol y unidad, y cambiar la contraseña ingresando la actual. El correo de recuperación lo actualiza el administrador desde Gestión de usuarios. Al cambiar tu contraseña se cierran las otras sesiones.

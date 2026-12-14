@@ -6,6 +6,7 @@ from django.utils import timezone
 from tramites.flow import ROLES
 from tramites.models import Case, Installment, Profile, Unit
 from tramites.views import record
+from tramites.identity import account_email
 
 class Command(BaseCommand):
     help = "Crea cuentas y expedientes ficticios para evaluación local."
@@ -23,6 +24,12 @@ class Command(BaseCommand):
             if created:
                 u.set_password("Sitrah-Demo-2026")
                 u.save()
+            if not u.email.strip():
+                candidate=f'{role}@demo.sitrah.test'
+                if get_user_model().objects.filter(email__iexact=candidate).exclude(pk=u.pk).exists():
+                    candidate=f'{role}.{u.pk}@demo.sitrah.test'
+                u.email=account_email(candidate,exclude_user=u.pk)
+                u.save(update_fields=['email'])
             Profile.objects.get_or_create(user=u,defaults={"role":role,"unit":unit if role=="requirente" else None})
             users[role]=u
         if Case.objects.exists():

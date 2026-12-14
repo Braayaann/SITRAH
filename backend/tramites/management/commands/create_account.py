@@ -10,6 +10,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 from tramites.flow import ROLES, USER_MANAGER_ROLE
 from tramites.models import AnnualSequence, Case, Profile, Unit
+from tramites.identity import account_email
+from tramites.validation import Invalid
 
 
 class Command(BaseCommand):
@@ -52,7 +54,11 @@ class Command(BaseCommand):
                     raise CommandError("Las contraseñas no coinciden.")
         except (GetPassWarning, EOFError) as error:
             raise CommandError("Abre una terminal interactiva para ingresar la contraseña en forma oculta.") from error
-        user = User(username=options["username"], first_name=options["name"], email=options["email"])
+        try:
+            email=account_email(options["email"])
+        except Invalid as error:
+            raise CommandError(error.message) from error
+        user = User(username=options["username"], first_name=options["name"], email=email)
         try:
             user.full_clean(exclude=["password"])
             validate_password(password, user, password_validators=None)

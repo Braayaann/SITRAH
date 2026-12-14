@@ -77,7 +77,7 @@ class AccountManagementTests(TestCase):
         self.assertEqual(user.profile.unit,self.unit)
 
         new = Client()
-        response = new.post("/api/login/",{"username":user.username,"password":self.temp_password},content_type="application/json")
+        response = new.post("/api/login/",{"email":user.email,"password":self.temp_password},content_type="application/json")
         self.assertTrue(response.json()["user"]["must_change_password"])
         self.assertEqual(new.get("/api/cases/").status_code,403)
         response = new.post("/api/account/password/",{"current_password":self.temp_password,"password":self.personal_password},

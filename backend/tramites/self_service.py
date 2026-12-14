@@ -77,7 +77,7 @@ def request_recovery(request):
         link = base+'/#recuperar?'+urlencode({'uid':urlsafe_base64_encode(force_bytes(user.pk)),
                                              'token':default_token_generator.make_token(user)})
         message = (f'Hola {user.get_full_name() or user.username}:\n\n'
-                   f'Recibimos una solicitud para recuperar la contraseña de tu cuenta SITRAH ({user.username}).\n\n'
+                   f'Recibimos una solicitud para recuperar la contraseña de tu cuenta SITRAH ({user.email}).\n\n'
                    f'Abre este enlace para elegir una nueva contraseña:\n{link}\n\n'
                    'El enlace vence en una hora y deja de servir después de cambiar la contraseña.\n'
                    'Si no realizaste esta solicitud, puedes ignorar este correo. Tu contraseña no ha cambiado.\n\n'
