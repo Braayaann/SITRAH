@@ -76,7 +76,7 @@ def validate_payload(data):
         raise Invalid("Revisa el número de pasaporte.")
     employed = data.get("public_employee")
     if not isinstance(employed,bool):
-        raise Invalid("Indica si trabaja en una institución pública.")
+        raise Invalid("Indica si mantiene un vínculo con la Universidad de Chile u otra institución pública, aparte del convenio solicitado.")
     clean["public_employee"] = employed
     if employed:
         for key, label in {"public_entity":"institución pública","public_contract":"calidad contractual","public_hours":"horas semanales","public_duties":"funciones públicas"}.items():
@@ -174,7 +174,7 @@ def validate_finance(data,start,end):
     return amount, sorted(parts,key=lambda part:part["month"])
 
 def required_docs(payload):
-    return set(INITIAL_DOCS) - ({"titulo"} if payload.get("certificate_type")==NO_ACADEMIC_CERTIFICATE else set())
+    return set(INITIAL_DOCS) - {"titulo"}
 
 def check_file(file):
     if not 5 <= file.size <= 8*1024*1024 or Path(file.name).suffix.lower() != ".pdf" or file.read(5)!=b"%PDF-":

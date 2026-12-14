@@ -324,15 +324,19 @@ class WorkflowTest(TestCase):
         self.assertEqual(case.installments.count(),2)
 
     @patch("django.utils.timezone.localdate",return_value=date(2026,11,20))
-    def test_academic_attachment_is_waived_only_when_explicitly_unavailable(self,_):
+    def test_academic_attachment_is_optional_and_expertise_stays_required(self,_):
         self.login_as("requirente")
         payload=self.updated_payload()
         def submit(certificate,kinds):
             data={**payload,"certificate_type":certificate}
             return self.c.post("/api/cases/",{"data":json.dumps(data),**{kind:pdf() for kind in kinds}})
         initial=("memo","identidad","cv")
-        self.assertEqual(submit("Título profesional",(*initial,"experticia")).status_code,400)
-        self.assertEqual(submit(NO_ACADEMIC_CERTIFICATE,initial).status_code,400)
+        for certificate in ("Título profesional","Grado académico","Alumno regular","Otro certificado afín",NO_ACADEMIC_CERTIFICATE):
+            with self.subTest(certificate=certificate):
+                self.assertEqual(submit(certificate,initial).status_code,400)
+                response=submit(certificate,(*initial,"experticia"))
+                self.assertEqual(response.status_code,201,response.content)
+                self.assertFalse(Case.objects.get(pk=response.json()["id"]).documents.filter(kind="titulo").exists())
         result=submit(NO_ACADEMIC_CERTIFICATE,(*initial,"experticia"))
         self.assertEqual(result.status_code,201,result.content)
         case=Case.objects.get(pk=result.json()["id"])

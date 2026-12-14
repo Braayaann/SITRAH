@@ -15,7 +15,7 @@
 
 | Caso | Ejecuta | Resultado esperado |
 | --- | --- | --- |
-| U01. Ingreso por los tres tipos de actividad | Requirente, Dirección DEA | El PDF de experticia se exige en todos los casos. Seleccionar Sin respaldo académico permite enviar sin título, grado u otro equivalente. Un archivo que incumple tipo o tamaño se rechaza. La docencia por jerarquía llega a cálculo interno. |
+| U01. Ingreso por los tres tipos de actividad | Requirente, Dirección DEA | El PDF de experticia se exige en todos los casos. El PDF de título, grado, alumno regular o afín es opcional en todas las categorías de respaldo; seleccionar Sin respaldo académico sigue disponible. Un archivo que incumple tipo o tamaño se rechaza. La docencia por jerarquía llega a cálculo interno. |
 | U02. Folio y búsqueda | Requirente y Secretaría DEA | El folio nuevo muestra prefijo, correlativo y año. Dos ingresos concurrentes reciben correlativos distintos. El cambio de año en una base de prueba reinicia la numeración. Los folios anteriores siguen disponibles al buscar. |
 | U03. Aislamiento entre cuentas | Tres requirentes | Cada cuenta ve solo lo que ingresó, incluso dentro de su unidad. Las solicitudes, adjuntos y acciones de otra cuenta son inaccesibles usando enlaces directos. En su expediente se ven las 12 etapas. |
 | U04. Devolución ordinaria | Secretaría, presupuesto, Académica o Decanato y requirente | Se exige motivo. El expediente vuelve al originador. Un cambio de monto reabre presupuesto y un cambio académico reabre Académica cuando ya correspondían. Una pestaña desactualizada no sobrescribe avances. |

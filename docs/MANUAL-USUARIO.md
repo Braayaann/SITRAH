@@ -15,7 +15,7 @@ Cuando una etapa pide documentos, selecciona cada PDF en su campo. El recuadro v
 ## Unidad requirente
 
 1. Abre **Nueva solicitud** y completa las secciones de identificación, prestador, actividad, financiamiento cuando corresponda, declaraciones, banco y documentos. Para docencia por jerarquía, Dirección DEA registra el cálculo interno.
-2. Adjunta memo, identificación, currículum y el **certificado de experticia**. Adjunta aparte el título, grado, certificado de alumno regular o equivalente. Si la persona carece de todo respaldo aplicable, selecciona **Sin respaldo académico**. Cada archivo debe ser PDF de hasta 8 MB. Adjunta el formulario bancario firmado si ya lo tienes, o súbelo después desde el expediente.
+2. Adjunta memo, identificación, currículum y el **certificado de experticia obligatorio**. El PDF de título, grado, alumno regular o afín es **opcional**, cualquiera sea el tipo de certificado seleccionado. Si no tienes respaldo académico, selecciona **Sin respaldo académico**. Cada archivo debe ser PDF de hasta 8 MB. Puedes adjuntar el formulario bancario firmado ahora o durante la tramitación.
 3. Envía a revisión. Guarda el folio y sigue el avance desde **Solicitudes**. Si te devuelven el expediente, lee el motivo, selecciona **Editar y reenviar** y corrige los antecedentes. Conserva los PDF que siguen vigentes.
 4. Cuando llegue la etapa de firma del prestador, descarga los documentos de elaboración y adjunta los firmados que correspondan. El aviso de aprobación te lleva al decreto y a la documentación del convenio.
 5. Para cada cuota en trámite, adjunta la boleta y su certificado. Usa el modelo intermedio en las cuotas previas y el modelo de cuota única o final en el último pago. En esa última cuota adjunta también el informe final de labores. Si Contabilidad devuelve un respaldo, revisa el motivo y sube el PDF corregido.
@@ -68,3 +68,7 @@ En **Formularios** descarga las plantillas publicadas. Si tienes el perfil Gesti
 | 70–80 | Alta de una cuenta, asignación de rol y traspaso operativo | TI y responsable de usuarios |
 
 Cada grupo ejecuta su parte con su cuenta en el piloto. Reservar un espacio para dudas y registrar los resultados en el checklist de UAT.
+
+## Vínculo vigente con la Universidad u otra institución pública
+
+En Declaraciones, responde si mantienes un contrato o prestas servicios en la Universidad de Chile u otra institución pública, además del convenio solicitado. Si corresponde, informa institución, cargo, tipo de vínculo, horas semanales, jornada y período de ese vínculo vigente. Estas horas se registran aparte de las horas del nuevo convenio; su compatibilidad la revisa la Universidad.
