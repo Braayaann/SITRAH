@@ -28,11 +28,11 @@ export function formattedEdit(previous,raw,position,inputType,format){
 export const PLACEHOLDERS={
  requester:'Ej.: María González Pérez',position:'Ej.: Secretaría de departamento',
  contact:'Ej.: nombre@uchile.cl',requester_phone:'Ej.: 9 1111 2222 o anexo 1234',
- provider:'Ej.: Juan Pérez González',identifier:'Ej.: 21.278.881-3',email:'Ej.: prestador@correo.cl',
+ provider:'Ej.: Juan Pérez González',identifier:'Ej.: 12.345.678-5',email:'Ej.: prestador@correo.cl',
  address:'Ej.: Av. Grecia 3401, departamento 201',locality:'Escribe una comuna, ej.: Ñuñoa',
  provider_phone:'Ej.: 9 1111 2222',nationality:'Ej.: Argentina',
  weekly_hours:'Ej.: 4',total_hours:'Ej.: 32',lective_hours:'Ej.: 24',non_lective_hours:'Ej.: 8',
- supervisor:'Ej.: María González Pérez',supervisor_identifier:'Ej.: 21.278.881-3',
+ supervisor:'Ej.: María González Pérez',supervisor_identifier:'Ej.: 12.345.678-5',
  service_location:'Ej.: Campus Juan Gómez Millas, Santiago',
  work:'Describe las tareas concretas que realizará el prestador.',
  justification:'Explica para qué se requiere el servicio y qué resultado se espera.',
