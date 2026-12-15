@@ -213,9 +213,15 @@ details[open] > summary::after,
 .suggestion-options li { padding:9px 12px; cursor:pointer; border-radius:5px; display:flex; flex-direction:column; gap:3px }
 .suggestion-options li:hover,.suggestion-options li[aria-selected="true"] { background:#eaf3fa }
 .suggestion-options small { font-weight:400; color:#53677b }
-.phone-input { display:grid; grid-template-columns:minmax(150px,40%) minmax(0,1fr); gap:8px; align-items:start }
+.phone-input { display:grid; grid-template-columns:145px minmax(0,1fr); gap:8px; align-items:start }
 .phone-country { position:relative; min-width:0 }
-.phone-country img { position:absolute; top:50%; left:10px; transform:translateY(-50%); object-fit:cover; border-radius:2px; pointer-events:none; z-index:1 }
-.phone-country select { width:100%; padding-left:42px; text-overflow:ellipsis }
+.phone-country img { flex-shrink:0; object-fit:cover; border-radius:2px }
+.phone-country-trigger { display:flex; align-items:center; gap:8px; width:100%; min-height:46px; padding:12px 10px; font:inherit; font-size:.9rem; white-space:nowrap; background:#fff; color:inherit; border:1px solid var(--border); border-radius:6px }
+.phone-country-chevron { margin-left:auto; color:#61758a }
+.phone-country-options { position:absolute; top:calc(100% + 8px); left:0; z-index:35; width:100%; min-width:145px; list-style:none; margin:0; padding:4px; box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 24px #142d4529 }
+.phone-country-options.opens-above { top:auto; bottom:calc(100% + 8px) }
+.phone-country-options li { display:flex; align-items:center; gap:8px; padding:8px 6px; font-size:.9rem; white-space:nowrap; cursor:pointer; border-radius:4px }
+.phone-country-options li:hover,.phone-country-options li.active { background:#eaf3fa }
+.phone-country-options li[aria-selected="true"] { font-weight:650 }
 .phone-input > .suggested-input { min-width:0 }
-@media(max-width:540px) { .phone-input { grid-template-columns:1fr } }
+@media(max-width:380px) { .phone-input { grid-template-columns:1fr } }

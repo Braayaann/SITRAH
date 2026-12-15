@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import React,{act,useState} from 'react';
+import React,{act,useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {JSDOM} from 'jsdom';
 import {transformWithEsbuild} from 'vite';
 import {PHONE_COUNTRIES,countryFlag,splitPhone,nationalPhone,fullPhone,savedPhone} from './phone.js';
@@ -34,19 +34,27 @@ test('country selector displays local flag, persists prefix and permits internal
  }
  const {createRoot}=await import('react-dom/client'),root=createRoot(document.getElementById('root'));
  t.after(async()=>{await act(async()=>root.unmount());dom.window.close();for(const [key,descriptor] of Object.entries(previous))if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];});
- const source=readFileSync(new URL('./PhoneInput.jsx',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^const flags=.*;\r?$/m,"const flags={'../node_modules/country-flag-icons/3x2/CL.svg':'/CL.svg','../node_modules/country-flag-icons/3x2/AR.svg':'/AR.svg'};").replace('export default function','function');
+ const source=['PhoneCountrySelect.jsx','PhoneInput.jsx'].map(file=>readFileSync(new URL('./'+file,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^const flags=.*;\r?$/m,"const flags={'../node_modules/country-flag-icons/3x2/CL.svg':'/CL.svg','../node_modules/country-flag-icons/3x2/AR.svg':'/AR.svg'};").replace('export default function','function')).join('\n');
  const {code}=await transformWithEsbuild(source,'PhoneInput.jsx',{jsx:'transform'});
  const Input=({format,...props})=>React.createElement('input',props);
- const Component=new Function('React','useState','SuggestedInput','PHONE_COUNTRIES','countryFlag','splitPhone','nationalPhone','fullPhone',code+';return PhoneInput;')(React,useState,Input,PHONE_COUNTRIES,countryFlag,splitPhone,nationalPhone,fullPhone);
+ const Component=new Function('React','useState','SuggestedInput','PHONE_COUNTRIES','countryFlag','splitPhone','nationalPhone','fullPhone','useEffect','useId','useLayoutEffect','useRef',code+';return PhoneInput;')(React,useState,Input,PHONE_COUNTRIES,countryFlag,splitPhone,nationalPhone,fullPhone,useEffect,useId,useLayoutEffect,useRef);
  let saved='';
  function Harness(){const [value,setValue]=useState('+56 9 1111 2222');return React.createElement(Component,{name:'requester_phone',label:'Teléfono de contacto',value,onChange:event=>{saved=event.target.value;setValue(saved);}});}
  await act(async()=>root.render(React.createElement(Harness)));
- const select=document.querySelector('select');
- assert.equal(select.value,'CL');assert.equal(document.querySelector('img').getAttribute('src'),'/CL.svg');
+ const trigger=document.querySelector('[role=combobox]');
+ assert.ok(trigger.textContent.includes('CL (+56)'));assert.equal(document.querySelector('img').getAttribute('src'),'/CL.svg');
  assert.equal(document.querySelector('input').value,'9 1111 2222');
- await act(async()=>{select.value='AR';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}));});
- assert.equal(select.value,'AR');assert.ok(saved.startsWith('+54 '));
+ await act(async()=>trigger.click());
+ const argentina=document.querySelector('[role=option][aria-label="Argentina (+54)"]');
+ assert.equal(argentina.textContent,'AR (+54)');
+ assert.equal(argentina.querySelector('img').getAttribute('src'),'/AR.svg');
+ await act(async()=>argentina.click());
+ assert.ok(trigger.textContent.includes('AR (+54)'));assert.ok(saved.startsWith('+54 '));
  assert.equal(document.querySelector('img').getAttribute('src'),'/AR.svg');
- await act(async()=>{select.value='EXT';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}));});
- assert.equal(select.value,'EXT');assert.equal(saved.startsWith('+'),false);
+ await act(async()=>trigger.click());
+ await act(async()=>document.querySelector('[role=option][aria-label="Anexo interno (sin prefijo)"]').click());
+ assert.ok(trigger.textContent.includes('Anexo'));assert.equal(saved.startsWith('+'),false);
+ await act(async()=>{trigger.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'c',bubbles:true}));trigger.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'l',bubbles:true}));});
+ await act(async()=>trigger.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
+ assert.ok(trigger.textContent.includes('CL (+56)'));assert.ok(saved.startsWith('+56 '));
 });
