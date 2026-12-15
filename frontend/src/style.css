@@ -213,3 +213,9 @@ details[open] > summary::after,
 .suggestion-options li { padding:9px 12px; cursor:pointer; border-radius:5px; display:flex; flex-direction:column; gap:3px }
 .suggestion-options li:hover,.suggestion-options li[aria-selected="true"] { background:#eaf3fa }
 .suggestion-options small { font-weight:400; color:#53677b }
+.phone-input { display:grid; grid-template-columns:minmax(150px,40%) minmax(0,1fr); gap:8px; align-items:start }
+.phone-country { position:relative; min-width:0 }
+.phone-country img { position:absolute; top:50%; left:10px; transform:translateY(-50%); object-fit:cover; border-radius:2px; pointer-events:none; z-index:1 }
+.phone-country select { width:100%; padding-left:42px; text-overflow:ellipsis }
+.phone-input > .suggested-input { min-width:0 }
+@media(max-width:540px) { .phone-input { grid-template-columns:1fr } }

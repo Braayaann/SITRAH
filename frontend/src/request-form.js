@@ -1,3 +1,4 @@
+import {savedPhone} from './phone.js';
 export const HIERARCHY='Docencia por jerarquía';
 export const COURSE='Docencia por curso o diplomado';
 export const ACTIVITIES=[HIERARCHY,COURSE,'Otras actividades'];
@@ -45,6 +46,7 @@ export function initialData(ctx,item){
 }
 export function submissionData(d,item){
  const out={...d,form_version:2,version:item?.version,public_employee:d.public_employee==='sí',amount:d.category===HIERARCHY?null:Number(d.amount),installments:d.category===HIERARCHY?[]:d.installments.map(p=>({month:p.month,amount:Number(p.amount)}))};
+ for(const key of ['requester_phone','provider_phone'])if(d[key])out[key]=savedPhone(d[key],key==='requester_phone');
  for(const key of ['weekly_hours','total_hours','lective_hours','non_lective_hours'])out[key]=d[key]==null||d[key]===''?null:Number(d[key]);
  if(!isTeaching(d.category)){delete out.lective_hours;delete out.non_lective_hours;}
  if(d.category===HIERARCHY){out.cost_center=item?.data?.category===HIERARCHY?item.data.cost_center||'':'';out.travel='no';delete out.travel_reason;}

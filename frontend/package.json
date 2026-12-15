@@ -6,9 +6,11 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "test": "node --test src/request-form.test.js src/mutation.test.js src/detail.test.js src/statistics.test.js src/account-self-service.test.js src/login.test.js src/form-suggestions.test.js"
+    "test": "node --test src/request-form.test.js src/mutation.test.js src/detail.test.js src/statistics.test.js src/account-self-service.test.js src/login.test.js src/form-suggestions.test.js src/phone.test.js"
   },
   "dependencies": {
+    "country-flag-icons": "1.6.20",
+    "libphonenumber-js": "1.13.18",
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },

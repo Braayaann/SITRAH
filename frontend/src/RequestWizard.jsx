@@ -1,15 +1,16 @@
 import React,{useRef,useState} from 'react';
 import PdfAttachment from './PdfAttachment.jsx';
 import SuggestedInput from './SuggestedInput.jsx';
+import PhoneInput from './PhoneInput.jsx';
 import {HISTORY_FIELDS} from './form-suggestions.js';
-import {formatRut,formatMobile,PLACEHOLDERS} from './input-format.js';
+import {formatRut,PLACEHOLDERS} from './input-format.js';
 import {ACTIVITIES,CERTIFICATES,HIERARCHY,MONTHS,NO_ACADEMIC_CERTIFICATE,clp,initialData,isTeaching,sectionError,stepsFor,submissionData,today} from './request-form.js';
 
 const labels={requester:'Nombre del solicitante responsable',position:'Cargo del solicitante',contact:'Correo de contacto',requester_phone:'Teléfono o anexo de contacto',provider:'Nombre completo del prestador',identifier:'RUT del prestador',email:'Correo del prestador',address:'Dirección: calle y número',locality:'Comuna y ciudad',provider_phone:'Teléfono del prestador',nationality:'Indica la nacionalidad',start:'Fecha de inicio del convenio',end:'Fecha de término del convenio',weekly_hours:'Horas semanales',total_hours:'Horas totales del convenio',lective_hours:'Horas lectivas / directas totales',non_lective_hours:'Horas no lectivas / indirectas totales',supervisor:'Nombre del supervisor responsable',supervisor_identifier:'RUT del supervisor',service_location:'Localidad de prestación del servicio',work:'Labor específica a realizar',justification:'Objetivo / justificación',cost_center:'Centro de costo',amount:'Monto total bruto del convenio',travel_reason:'Detalle de viáticos',public_entity:'Institución del vínculo vigente',public_duties:'Cargo o labor del vínculo vigente',public_hours:'Horas semanales del vínculo vigente',public_schedule:'Jornada y horario del vínculo vigente',public_period:'Período del vínculo vigente',remarks:'Observaciones adicionales',summer_reason:'Justificación de labores en enero o febrero'};
 const docs=[['memo','Memorando o carta de autorización firmada'],['cv','Currículum vitae'],['identidad','Cédula por ambos lados o pasaporte vigente'],['titulo','Certificado de título, grado, alumno regular o afín (opcional)'],['experticia','Certificado de experticia'],['formulario_bancario','Formulario bancario firmado (opcional al ingresar)'],['otros','Otros documentos (opcional)']];
 const requiredPdf=kind=>!['otros','formulario_bancario','titulo'].includes(kind);
 
-function Field({label,required,wide,children,note}){return <label className={'field'+(wide?' wide':'')}>{label}{required&&<span className="required-mark" aria-hidden="true"> *</span>}{children}{note&&<small>{note}</small>}</label>}
+function Field({label,required,wide,children,note,as:Tag='label'}){return <Tag className={'field'+(wide?' wide':'')}>{label}{required&&<span className="required-mark" aria-hidden="true"> *</span>}{children}{note&&<small>{note}</small>}</Tag>}
 
 export default function RequestWizard({ctx,item,busy,submit,cancel}){
  const [data,setData]=useState(()=>initialData(ctx,item)),[step,setStep]=useState(0),[files,setFiles]=useState({}),[message,setMessage]=useState('');
@@ -24,9 +25,10 @@ export default function RequestWizard({ctx,item,busy,submit,cancel}){
   return next;
  });setMessage('');}
  function input(key,{type='text',required=true,wide=false,note,...attrs}={}){
+  if(['provider_phone','requester_phone'].includes(key))return <Field key={key} as="div" label={labels[key]} required={required} wide={wide} note={note||'Selecciona el país. El prefijo se guarda junto con el número.'}><PhoneInput name={key} label={labels[key]} required={required} value={data[key]??''} onChange={e=>change(key,e.target.value)} maxLength={100} {...attrs}/></Field>;
   const Input=HISTORY_FIELDS.has(key)?SuggestedInput:'input';
   const passport=key==='identifier'&&data.identity_type==='passport';
-  const format=key==='supervisor_identifier'||key==='identifier'&&!passport?formatRut:['provider_phone','requester_phone'].includes(key)?formatMobile:undefined;
+  const format=key==='supervisor_identifier'||key==='identifier'&&!passport?formatRut:undefined;
   return <Field key={key} label={passport?'Número de pasaporte vigente':labels[key]} required={required} wide={wide} note={note||(key==='locality'?'Escribe al menos dos letras y selecciona una comuna. También puedes indicar otra ciudad si corresponde.':undefined)}><Input name={key} required={required} type={type} value={format?format(data[key]??''):data[key]??''} {...(format?{format}:{})} placeholder={passport?'Ej.: AB1234567':PLACEHOLDERS[key]} onChange={e=>change(key,e.target.value)} maxLength={type==='text'?1000:undefined} {...attrs}/></Field>;
  }
  function select(key,label,options,{required=true,note}={}){return <Field label={label} required={required} note={note}><select name={key} required={required} value={data[key]??''} onChange={e=>change(key,e.target.value)}><option value="">Seleccionar</option>{options.map(option=>{const [v,l]=Array.isArray(option)?option:[option,option];return <option key={v} value={v}>{l}</option>})}</select></Field>}
