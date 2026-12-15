@@ -8,6 +8,7 @@ urlpatterns = [
     path("api/logout/", views.sign_out),
     path("api/account/password/", account_management.change_password),
     path("api/account/profile/", self_service.own_profile),
+    path("api/account/email/", self_service.own_email),
     path("api/account/photo/", self_service.own_photo),
     path("api/account/recovery/", self_service.request_recovery),
     path("api/account/recovery/check/", self_service.check_recovery),

@@ -5,8 +5,8 @@
 - El inicio de sesión incorpora **Olvidé mi contraseña**. Se introduce el correo registrado y se recibe un enlace para definir una nueva contraseña. El correo destinatario puede ser institucional, Gmail u otro proveedor: Gmail es el servicio remitente.
 - La respuesta no confirma si existe una cuenta con esa dirección. Los enlaces vencen en una hora, quedan invalidados al cambiar la contraseña o el correo registrado y no contienen contraseñas.
 - Recuperar la contraseña cierra las sesiones anteriores y permite volver a iniciar sesión sin una contraseña temporal.
-- **Mi perfil**, en el encabezado, permite editar nombre y apellidos, consultar usuario, correo, rol y unidad, y cambiar la contraseña usando la actual. El cambio conserva la sesión utilizada y cierra las demás.
-- El correo de recuperación, rol y unidad se administran desde Gestión de usuarios. El usuario no puede otorgarse permisos ni cambiar su correo desde Mi perfil. El administrador debe verificar la identidad y el correo correcto antes de actualizarlo.
+- **Mi perfil**, en el encabezado, permite editar nombres y apellidos, consultar el correo de acceso y recuperación, perfil y unidad, y cambiar la contraseña usando la actual. El cambio de contraseña conserva la sesión utilizada y cierra las demás.
+- El correo de acceso y recuperación, perfil y unidad de las cuentas operativas se administran desde Gestión de usuarios. El administrador debe verificar la identidad y el correo correcto antes de actualizarlo; cambiarlo cierra las sesiones de esa cuenta. La cuenta autorizada de Dirección DEA puede cambiar su propio correo desde Mi perfil confirmando su contraseña actual; conserva esa sesión y cierra las demás. Nadie puede otorgarse permisos desde Mi perfil.
 
 ## Configuración en Amazon
 

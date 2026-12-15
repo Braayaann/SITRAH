@@ -22,7 +22,9 @@ class Command(BaseCommand):
         parser.add_argument("username")
         parser.add_argument("role", choices=ROLES)
         parser.add_argument("--unit")
-        parser.add_argument("--name", required=True)
+        parser.add_argument("--name", help="Nombre completo, compatible con instalaciones anteriores.")
+        parser.add_argument("--first-name", help="Nombres de la persona.")
+        parser.add_argument("--last-name", default="", help="Apellidos de la persona.")
         parser.add_argument("--email", required=True)
         parser.add_argument("--administrador-inicial", action="store_true",
                             help="Crea la primera cuenta de Dirección DEA en una instalación vacía.")
@@ -39,6 +41,10 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         User = get_user_model()
+        if bool(options['first_name']) == bool(options['name']):
+            raise CommandError('Indica --first-name y --last-name, o usa --name para compatibilidad.')
+        first_name = (options['first_name'] or options['name']).strip()
+        last_name = options['last_name'].strip()
         initial = options["administrador_inicial"]
         if initial:
             if options["role"] != USER_MANAGER_ROLE or options["unit"]:
@@ -60,7 +66,7 @@ class Command(BaseCommand):
             email=account_email(options["email"])
         except Invalid as error:
             raise CommandError(error.message) from error
-        user = User(username=options["username"], first_name=options["name"], email=email)
+        user = User(username=options["username"], first_name=first_name, last_name=last_name, email=email)
         try:
             user.full_clean(exclude=["password"])
             validate_password(password, user, password_validators=None)

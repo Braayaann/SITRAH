@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import Dialog from './Dialog.jsx';
 
-const stateOf = ({role,unit,active}) => ({role,unit,active});
+const stateOf = ({role,unit,active,revision}) => ({role,unit,active,revision});
 
 function RoleFields({roles,units,account}) {
   const [role,setRole] = useState(account?.role||'');
@@ -25,9 +25,10 @@ function RoleFields({roles,units,account}) {
 function AccountCreationDialog({roles,units,busy,error,onSubmit,onDismiss}) {
   return <Dialog title="Crear cuenta" titleId="account-dialog-title" busy={busy} onDismiss={onDismiss}>
     <form className="action-form" onSubmit={onSubmit}>
-      <label className="field">Nombre completo<input name="name" maxLength={150} required/></label>
-      <label className="field">Usuario<input name="username" autoComplete="off" maxLength={150} required/></label>
-      <label className="field">Correo institucional<input name="email" type="email" maxLength={254} required/></label>
+      <label className="field">Nombres<input name="first_name" autoComplete="given-name" placeholder="Ej.: María José" maxLength={150} required/></label>
+      <label className="field">Apellidos<input name="last_name" autoComplete="family-name" placeholder="Ej.: González Pérez" maxLength={150}/></label>
+      <label className="field">Correo de acceso y recuperación<input name="email" type="email" placeholder="nombre@uchile.cl" maxLength={254} required/></label>
+      <p className="muted">La persona ingresará con este correo. El identificador interno se genera automáticamente.</p>
       <RoleFields roles={roles} units={units}/>
       <label className="field">Contraseña temporal
         <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/>
@@ -43,11 +44,14 @@ function AccountCreationDialog({roles,units,busy,error,onSubmit,onDismiss}) {
 
 function AccountEditDialog({account,roles,units,busy,error,onSave,onDismiss}) {
   return <Dialog title="Gestionar cuenta" titleId="account-dialog-title" busy={busy} onDismiss={onDismiss}>
-    <p className="account-dialog-identity"><strong>{account.name}</strong><span>{account.username}</span></p>
+    <p className="account-dialog-identity"><strong>{account.name}</strong><span>{account.email}</span></p>
+    {account.name_review_needed&&<p className="tip">Esta cuenta tiene el nombre completo en un solo campo. Revisa y separa los nombres y apellidos antes de guardar.</p>}
     {error&&<p className="error" role="alert">{error}</p>}
     <form className="action-form" onSubmit={event=>onSave(event,'update')}>
       <fieldset className="account-edit-fields" disabled={busy}>
-        <label className="field">Correo de recuperación
+        <label className="field">Nombres<input name="first_name" defaultValue={account.first_name??account.name} maxLength={150} required/></label>
+        <label className="field">Apellidos<input name="last_name" defaultValue={account.last_name||''} maxLength={150}/></label>
+        <label className="field">Correo de acceso y recuperación
           <input name="email" type="email" maxLength={254} defaultValue={account.email} required/>
         </label>
         <RoleFields account={account} roles={roles} units={units}/>
@@ -152,14 +156,14 @@ export default function UserManagement({api,roles,stamp,onSuccess}) {
       const path=selected?'manage/accounts/'+selected.id+'/':'manage/accounts/';
       const payload=selected ? action==='reset_password'
         ? {action,before:stateOf(selected),password:values.password}
-        : {action,before:stateOf(selected),role:details.role,unit:details.unit,active:values.active==='true',email:values.email}
+        : {action,before:stateOf(selected),role:details.role,unit:details.unit,active:values.active==='true',email:values.email,first_name:values.first_name,last_name:values.last_name}
         : details;
       const updated=await api(path,'POST',payload);
       setData(current=>({...current,accounts:[...current.accounts.filter(account=>account.id!==updated.id),updated]
         .sort((a,b)=>a.username.localeCompare(b.username))}));
       setSelection(null);
       onSuccess(action==='reset_password'?'Contraseña temporal restablecida.':
-        selected?'Acceso actualizado.':'Cuenta creada.');
+        selected?'Cuenta actualizada.':'Cuenta creada.');
       await refresh();
     }catch(err){setError(err.message)}finally{
       saving.current=false;
@@ -186,7 +190,7 @@ export default function UserManagement({api,roles,stamp,onSuccess}) {
     setError('');
   }
 
-  const describe=state=>state.email!==undefined?state.email||'Sin correo registrado':[
+  const describe=state=>state.email!==undefined?state.email||'Sin correo registrado':state.first_name!==undefined?[state.first_name,state.last_name].filter(Boolean).join(' '):[
     roles[state.role],data.units.find(unit=>unit.id===state.unit)?.name,
     state.active?'Activa':'Desactivada',
   ].filter(Boolean).join(' · ');
@@ -204,7 +208,7 @@ export default function UserManagement({api,roles,stamp,onSuccess}) {
         busy={busy} error={error} onSave={save} onDismiss={dismissDialog}/>}
       <section className="panel">
         <div className="panel-head"><h2>Cuentas operativas</h2><button disabled={busy} onClick={refresh}>Actualizar</button></div>
-        <div className="filters"><input ref={search} aria-label="Buscar cuentas" placeholder="Buscar por nombre, usuario, correo o perfil"
+        <div className="filters"><input ref={search} aria-label="Buscar cuentas" placeholder="Buscar por nombre, correo o perfil"
           value={filter} onChange={e=>setFilter(e.target.value)}/>
           <select aria-label="Filtrar por unidad" value={unitFilter} onChange={e=>setUnitFilter(e.target.value)}>
             <option value="">Todas las unidades</option>
@@ -215,7 +219,7 @@ export default function UserManagement({api,roles,stamp,onSuccess}) {
         <div className="table-wrap"><table>
           <thead><tr><th>Cuenta</th><th>Perfil y unidad</th><th>Acceso</th><th>Acción</th></tr></thead>
           <tbody>{accounts.map(account=><tr key={account.id}>
-            <td><strong>{account.name}</strong><small>{account.username} · {account.email}</small></td>
+            <td><strong>{account.name}</strong><small>{account.email}</small>{account.name_review_needed&&<small>Revisar nombres y apellidos</small>}</td>
             <td>{roles[account.role]}<small>{data.units.find(unit=>unit.id===account.unit)?.name}</small></td>
             <td>{account.active?'Activa':'Desactivada'}{account.password_pending&&<small>Cambio de contraseña pendiente</small>}</td>
             <td><button aria-haspopup="dialog" disabled={busy} onClick={event=>openDialog(event,account.id)}>Gestionar</button></td>

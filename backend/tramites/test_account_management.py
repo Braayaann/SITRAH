@@ -4,6 +4,7 @@ from django.core.management.base import CommandError
 from django.test import Client, TestCase
 
 from .models import AccountEvent, Profile, Unit
+from .account_management import account_state
 
 
 class AccountManagementTests(TestCase):
@@ -33,7 +34,7 @@ class AccountManagementTests(TestCase):
                 "role":"requirente","unit":self.unit.pk,"password":self.temp_password}
 
     def update_data(self,**overrides):
-        return {"action":"update","before":{"role":"requirente","unit":self.unit.pk,"active":True},
+        return {"action":"update","before":account_state(self.operator.profile),
                 "role":"requirente","unit":self.unit.pk,"active":True,**overrides}
 
     def test_permission_is_explicit_and_limited_to_direccion_dea(self):
@@ -109,7 +110,7 @@ class AccountManagementTests(TestCase):
         self.assertEqual(operator_session.get("/api/cases/").status_code,401)
         stale = self.client.post(url,self.update_data(role="personas"),content_type="application/json")
         self.assertEqual(stale.status_code,409)
-        inactive_state = self.update_data()["before"] | {"active":False}
+        inactive_state = account_state(Profile.objects.select_related('user').get(user=self.operator))
         r = self.client.post(url,self.update_data(before=inactive_state,role="personas"),content_type="application/json")
         self.assertEqual(r.status_code,200,r.content)
         self.assertEqual(r.json()["role"],"personas")

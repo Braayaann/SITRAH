@@ -7,6 +7,7 @@ from django.test import TestCase, override_settings
 
 from .flow import USER_MANAGER_ROLE
 from .models import Profile
+from .account_management import account_state
 
 User=get_user_model()
 
@@ -57,7 +58,7 @@ class EmailLoginTest(TestCase):
         self.assertEqual(response.status_code,409,response.content)
         self.assertFalse(User.objects.filter(username='nuevo').exists())
         result=self.client.post(f'/api/manage/accounts/{self.user.profile.pk}/',{
-            'action':'update','before':{'role':'personas','unit':None,'active':True},
+            'action':'update','before':account_state(self.user.profile),
             'email':manager.email,'role':'personas','unit':None,'active':True,
         },content_type='application/json')
         self.assertEqual(result.status_code,409,result.content)

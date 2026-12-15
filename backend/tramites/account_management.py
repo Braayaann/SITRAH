@@ -1,3 +1,6 @@
+import json
+from uuid import uuid4
+
 from django.contrib.auth import SESSION_KEY, get_user_model, update_session_auth_hash
 from django.contrib.auth.password_validation import (
     CommonPasswordValidator,
@@ -11,6 +14,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from .flow import ROLES
 from .identity import account_email
@@ -57,14 +61,33 @@ def require_manager(request, lock=False):
         raise Invalid("Tu cuenta no tiene permisos para gestionar usuarios.",403)
 
 
-def account_state(p):
+def access_state(p):
     return {"role":p.role,"unit":p.unit_id,"active":p.user.is_active}
+
+
+def account_revision(p):
+    user = p.user
+    state = [p.pk, p.role, p.unit_id, p.must_change_password, user.username,
+             user.first_name, user.last_name, user.email, user.is_active, user.password]
+    return salted_hmac('sitrah.account_revision', json.dumps(state, ensure_ascii=True)).hexdigest()
+
+
+def account_state(p):
+    return access_state(p) | {'revision': account_revision(p)}
+
+
+def account_names(data, user=None):
+    if 'first_name' not in data and 'last_name' not in data:
+        return (string(data, 'name', 'nombre completo', 150), '') if user is None else (user.first_name, user.last_name)
+    return string(data, 'first_name', 'nombres', 150), string(data, 'last_name', 'apellidos', 150, False)
 
 
 def account_summary(p):
     return account_state(p) | {
         "id":p.pk,"username":p.user.username,"name":p.user.get_full_name() or p.user.username,
         "email":p.user.email,"password_pending":p.must_change_password,
+        "first_name":p.user.first_name,"last_name":p.user.last_name,
+        "name_review_needed":not p.user.last_name and ' ' in p.user.first_name.strip(),
     }
 
 
@@ -110,9 +133,10 @@ def accounts(request):
     require_manager(request, lock=True)
     data = body(request)
     role, unit = role_and_unit(data)
+    first_name, last_name = account_names(data)
     user = User(
-        username=string(data,"username","usuario",150),
-        first_name=string(data,"name","nombre",150),
+        username=string(data,"username","identificador interno",150) if data.get('username') else 'cuenta_'+uuid4().hex,
+        first_name=first_name, last_name=last_name,
         email=account_email(data.get("email")),
     )
     try:
@@ -122,7 +146,7 @@ def accounts(request):
     user.set_password(new_password(data,user))
     user.save()
     target = Profile.objects.create(user=user,role=role,unit_id=unit,must_change_password=True)
-    AccountEvent.objects.create(actor=request.user,account=user,action="Cuenta creada",changes={"after":account_state(target)})
+    AccountEvent.objects.create(actor=request.user,account=user,action="Cuenta creada",changes={"after":access_state(target)})
     return JsonResponse(account_summary(target),status=201)
 
 
@@ -140,27 +164,36 @@ def edit_account(request,pk):
         raise Invalid("La cuenta cambió. Actualiza la lista antes de guardar.",409)
     operation = data.get("action")
     if operation == "update":
+        before_access = access_state(target)
         role, unit = role_and_unit(data, target)
         active = data.get("active")
         if type(active) is not bool:
             raise Invalid("Indica si la cuenta debe quedar habilitada.")
         target.role, target.unit_id = role, unit
+        first_name, last_name = account_names(data, target.user)
+        if (first_name, last_name) != (target.user.first_name, target.user.last_name):
+            previous_names = {'first_name':target.user.first_name, 'last_name':target.user.last_name}
+            target.user.first_name, target.user.last_name = first_name, last_name
+            target.user.save(update_fields=['first_name','last_name'])
+            AccountEvent.objects.create(actor=request.user,account=target.user,action='Nombre de cuenta actualizado',
+                changes={'before':previous_names,'after':{'first_name':first_name,'last_name':last_name}})
         if "email" in data:
             email=account_email(data.get("email"),exclude_user=target.user_id)
             if email!=target.user.email:
                 previous_email=target.user.email
                 target.user.email=email
                 target.user.save(update_fields=["email"])
-                AccountEvent.objects.create(actor=request.user,account=target.user,action="Correo de recuperación actualizado",
+                revoke_sessions(target.user)
+                AccountEvent.objects.create(actor=request.user,account=target.user,action="Correo de acceso actualizado",
                     changes={"before":{"email":previous_email},"after":{"email":email}})
         if target.user.is_active != active:
             target.user.is_active = active
             target.user.save(update_fields=["is_active"])
             revoke_sessions(target.user)
-        if account_state(target) != before:
+        if access_state(target) != before_access:
             target.save(update_fields=["role","unit"])
             AccountEvent.objects.create(actor=request.user,account=target.user,action="Acceso actualizado",
-                changes={"before":before,"after":account_state(target)})
+                changes={"before":before_access,"after":access_state(target)})
     elif operation == "reset_password":
         password = new_password(data,target.user)
         if target.user.check_password(password):

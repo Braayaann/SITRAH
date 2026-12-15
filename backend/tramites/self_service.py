@@ -7,7 +7,7 @@ from uuid import uuid4
 from PIL import Image, ImageOps
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
@@ -19,7 +19,8 @@ from django.utils.crypto import salted_hmac
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
-from .account_management import new_password, revoke_sessions
+from .account_management import account_revision, new_password, revoke_sessions
+from .identity import account_email
 from .flow import ROLES
 from .models import AccountEvent, Profile, ProfilePhoto, RecoveryThrottle
 from .validation import Invalid, string
@@ -136,7 +137,9 @@ def confirm_recovery(request):
 def own_summary(p):
     user = p.user
     return {'username':user.username,'first_name':user.first_name,'last_name':user.last_name,
-            'email':user.email,'role':p.role,'unit':p.unit.name if p.unit_id else None,'photo_url':p.photo_url}
+            'email':user.email,'role':p.role,'unit':p.unit.name if p.unit_id else None,'photo_url':p.photo_url,
+            'revision':account_revision(p),'can_change_email':p.manages_users,
+            'name_review_needed':not user.last_name and ' ' in user.first_name.strip()}
 
 
 @api('GET','POST')
@@ -145,14 +148,42 @@ def own_profile(request):
     p = Profile.objects.select_related('user','unit').select_for_update(of=('self','user')).get(user=request.user)
     if request.method=='POST':
         data = body(request)
-        if set(data)-{'first_name','last_name'}:
+        if set(data)-{'first_name','last_name','revision'}:
             raise Invalid('Solo puedes actualizar tu nombre y apellidos desde Mi perfil.')
+        if data.get('revision') != account_revision(p):
+            raise Invalid('Tus datos cambiaron. Recarga Mi perfil antes de guardar.',409)
         first = string(data,'first_name','nombre',150)
         last = string(data,'last_name','apellidos',150,False)
         if (first,last)!=(p.user.first_name,p.user.last_name):
             p.user.first_name,p.user.last_name=first,last
             p.user.save(update_fields=['first_name','last_name'])
             AccountEvent.objects.create(actor=p.user,account=p.user,action='Perfil personal actualizado')
+    return JsonResponse(own_summary(p))
+
+
+@api('POST')
+@transaction.atomic
+def own_email(request):
+    p = Profile.objects.select_related('user','unit').select_for_update(of=('self','user')).get(user=request.user)
+    if not p.manages_users:
+        raise Invalid('Solicita el cambio de correo al administrador de cuentas.',403)
+    data = body(request)
+    if set(data)-{'email','current_password','revision'}:
+        raise Invalid('Solo puedes actualizar tu propio correo desde esta opción.')
+    if data.get('revision') != account_revision(p):
+        raise Invalid('Tus datos cambiaron. Recarga Mi perfil antes de guardar.',409)
+    password = string(data,'current_password','contraseña actual',200)
+    if not p.user.is_active or not p.user.check_password(password):
+        raise Invalid('La contraseña actual no es correcta.',403)
+    email = account_email(data.get('email'),exclude_user=p.user_id)
+    if email != p.user.email:
+        previous = p.user.email
+        p.user.email = email
+        p.user.save(update_fields=['email'])
+        revoke_sessions(p.user)
+        update_session_auth_hash(request,p.user)
+        AccountEvent.objects.create(actor=p.user,account=p.user,action='Correo de acceso actualizado',
+            changes={'before':{'email':previous},'after':{'email':email}})
     return JsonResponse(own_summary(p))
 
 

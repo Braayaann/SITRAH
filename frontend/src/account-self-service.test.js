@@ -64,7 +64,7 @@ test('expired links show an actionable error without password inputs',async t=>{
 
 test('own profile edits names and changes the password with current credentials',async t=>{
   const h=await harness(t),calls=[];
-  const data={username:'persona',first_name:'Persona',last_name:'Ficticia',email:'persona@example.test',role:'requirente',unit:'Unidad'};
+  const data={username:'persona',first_name:'Persona',last_name:'Ficticia',email:'persona@example.test',role:'requirente',unit:'Unidad',revision:'revision-a'};
   const api=async(...args)=>{calls.push(args);return data};
   let refreshed=0;
   const notices=[];
@@ -73,7 +73,7 @@ test('own profile edits names and changes the password with current credentials'
   assert.equal(document.querySelector('[name=email]'),null);
   document.querySelector('[name=first_name]').value='Nombre nuevo';
   await act(async()=>document.querySelector('[name=first_name]').form.requestSubmit());
-  assert.deepEqual(calls[1],['account/profile/','POST',{first_name:'Nombre nuevo',last_name:'Ficticia'}]);
+  assert.deepEqual(calls[1],['account/profile/','POST',{first_name:'Nombre nuevo',last_name:'Ficticia',revision:'revision-a'}]);
   document.querySelector('[name=current_password]').value='Actual-clave-1234';
   document.querySelector('[name=password]').value='Nueva-clave-12345';
   document.querySelector('[name=confirmation]').value='Nueva-clave-12345';
@@ -153,7 +153,54 @@ test('manage opens the account editor as a modal and reports failed edits inside
   assert.equal(calls[1].path,'manage/accounts/1/');
   assert.equal(calls[1].data.email,'nuevo@example.test');
   assert.match(document.querySelector('tbody').textContent,/nuevo@example\.test/);
-  assert.deepEqual(notices,['Acceso actualizado.']);
+  assert.deepEqual(notices,['Cuenta actualizada.']);
+});
+
+test('creation asks separate names and email without a manual username',async t=>{
+  const h=await harness(t),calls=[];
+  let accounts=[];
+  const api=async(path,method='GET',data)=>{
+    if(method==='GET')return {accounts,units:[],events:[]};
+    calls.push({path,data});
+    const result={id:9,username:'cuenta_automatica',name:data.first_name+' '+data.last_name,
+      first_name:data.first_name,last_name:data.last_name,email:data.email,role:data.role,unit:null,
+      active:true,revision:'created-revision'};
+    accounts=[result];return result;
+  };
+  await h.render(h.UserManagement,{api,roles:{personas:'Gestión de Personas'},stamp:()=>'',onSuccess:()=>{}});
+  await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Crear cuenta').click());
+  assert.equal(document.querySelector('[name=username]'),null);
+  document.querySelector('[name=first_name]').value='María José';
+  document.querySelector('[name=last_name]').value='González Pérez';
+  document.querySelector('[name=email]').value='persona@example.test';
+  document.querySelector('[name=password]').value='Temporal-segura-982347';
+  const role=document.querySelector('[name=role]');
+  await act(async()=>{role.value='personas';role.dispatchEvent(new window.Event('change',{bubbles:true}));});
+  await act(async()=>document.querySelector('[name=first_name]').form.requestSubmit());
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].data.first_name,'María José');
+  assert.equal(calls[0].data.last_name,'González Pérez');
+  assert.equal(Object.hasOwn(calls[0].data,'username'),false);
+  assert.match(document.querySelector('tbody').textContent,/María José González Pérez/);
+});
+
+test('authorized manager updates own email with current password and revision',async t=>{
+  const h=await harness(t),calls=[],notices=[];
+  let data={username:'interno',first_name:'Persona',last_name:'Administradora',email:'original@example.test',
+    role:'direccion_dea',unit:null,revision:'revision-original',can_change_email:true};
+  const api=async(path,method='GET',body)=>{
+    if(method==='GET')return data;
+    calls.push({path,body});data={...data,email:body.email,revision:'revision-nueva'};return data;
+  };
+  await h.render(h.MyProfile,{api,roles:{direccion_dea:'Dirección DEA'},onSaved:async()=>{},onSuccess:message=>notices.push(message)});
+  const email=document.querySelector('[name=email]');
+  email.value='nuevo@example.test';email.form.querySelector('[name=current_password]').value='Actual-segura-23847';
+  await act(async()=>email.form.requestSubmit());
+  assert.deepEqual(calls,[{path:'account/email/',body:{email:'nuevo@example.test',current_password:'Actual-segura-23847',revision:'revision-original'}}]);
+  assert.equal(document.querySelector('[name=email]').value,'nuevo@example.test');
+  assert.equal(document.querySelector('[name=email]').form.querySelector('[name=current_password]').value,'');
+  assert.match(notices[0],/Correo de acceso actualizado/);
+  assert.equal(document.querySelector('[name=role]'),null);
 });
 
 test('Personas can publish and remove a template from a modal while readers can only download',async t=>{

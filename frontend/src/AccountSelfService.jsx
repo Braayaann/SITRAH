@@ -103,15 +103,22 @@ export default function MyProfile({api,roles,onSaved,onSuccess}){
   const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const pending=useRef(false);
   useEffect(()=>{let active=true;api('account/profile/').then(result=>{if(active)setData(result)}).catch(err=>{if(active)setError(err.message)});return()=>{active=false}},[api]);
-  async function save(event,password=false){
+  async function refreshProfile(){
+    if(pending.current)return;
+    pending.current=true;setBusy(true);setError('');
+    try{setData(await api('account/profile/'));await onSaved();}catch(err){setError(err.message)}finally{pending.current=false;setBusy(false)}
+  }
+  async function save(event,password=false,email=false){
     event.preventDefault();if(pending.current)return;
     const form=event.currentTarget,values=Object.fromEntries(new FormData(form));
     if(password&&values.password!==values.confirmation){setError('Las contraseñas nuevas no coinciden.');return;}
     pending.current=true;setBusy(true);setError('');
     try{
-      const result=await api(password?'account/password/':'account/profile/','POST',values);
-      if(password)form.reset();else setData(result);
-      onSuccess(password?'Contraseña actualizada. Las otras sesiones se cerraron.':'Perfil actualizado.');
+      const path=password?'account/password/':email?'account/email/':'account/profile/';
+      const result=await api(path,'POST',password?values:{...values,revision:data.revision});
+      if(password){form.reset();setData(await api('account/profile/'));}else setData(result);
+      if(email)form.querySelector('[name=current_password]').value='';
+      onSuccess(password?'Contraseña actualizada. Las otras sesiones se cerraron.':email?'Correo de acceso actualizado. Las otras sesiones se cerraron.':'Perfil actualizado.');
       await onSaved();
     }catch(err){setError(err.message)}finally{pending.current=false;setBusy(false)}
   }
@@ -128,17 +135,24 @@ export default function MyProfile({api,roles,onSaved,onSuccess}){
       return true;
     }catch(err){setError(err.message);return false}finally{pending.current=false;setBusy(false)}
   }
-  return <><div className="heading"><div><span className="eyebrow">MI CUENTA</span><h1>Mi perfil</h1><p>Revisa tus datos y administra tu contraseña.</p></div></div>
+  return <><div className="heading"><div><span className="eyebrow">MI CUENTA</span><h1>Mi perfil</h1><p>Revisa tus datos y administra tu contraseña.</p></div><button disabled={busy} onClick={refreshProfile}>Actualizar datos</button></div>
     {error&&<p className="error" role="alert">{error}</p>}
     {!data?<p>Cargando perfil…</p>:<div className="profile-grid">
       <section className="panel pad"><h2>Datos personales</h2>
       <PhotoSettings data={data} busy={busy} onSave={savePhoto}/>
-      <form className="action-form" onSubmit={event=>save(event)}>
-        <label className="field">Nombre<input name="first_name" autoComplete="given-name" defaultValue={data.first_name} maxLength={150} required/></label>
+      {data.name_review_needed&&<p className="tip">Tu nombre completo estaba registrado en un solo campo. Revisa y separa tus nombres y apellidos antes de guardar.</p>}
+      <form key={'names-'+data.revision} className="action-form" onSubmit={event=>save(event)}>
+        <label className="field">Nombres<input name="first_name" autoComplete="given-name" defaultValue={data.first_name} maxLength={150} required/></label>
         <label className="field">Apellidos<input name="last_name" autoComplete="family-name" defaultValue={data.last_name} maxLength={150}/></label>
         <button className="primary" disabled={busy}>Guardar perfil</button>
-      </form><dl><dt>Usuario</dt><dd>{data.username}</dd><dt>Correo de recuperación</dt><dd>{data.email||'Sin correo registrado'}</dd><dt>Rol</dt><dd>{roles[data.role]||data.role}</dd><dt>Unidad</dt><dd>{data.unit||'Sin unidad asignada'}</dd></dl>
-      <p className="muted">Para actualizar el correo de recuperación, el rol o la unidad, contacta al administrador de cuentas.</p></section>
+      </form><dl><dt>Correo de acceso y recuperación</dt><dd>{data.email||'Sin correo registrado'}</dd><dt>Perfil de acceso</dt><dd>{roles[data.role]||data.role}</dd><dt>Unidad requirente</dt><dd>{data.unit||(data.role==='requirente'?'Sin unidad asignada':'No corresponde a este perfil')}</dd></dl>
+      {data.can_change_email?<form key={'email-'+data.revision} className="action-form" onSubmit={event=>save(event,false,true)}>
+        <h3>Actualizar mi correo de acceso y recuperación</h3>
+        <label className="field">Correo de acceso y recuperación<input name="email" type="email" autoComplete="email" defaultValue={data.email} maxLength={254} required/></label>
+        <label className="field">Contraseña actual<input name="current_password" type="password" autoComplete="current-password" maxLength={200} required/></label>
+        <p className="muted">Comprueba que puedes recibir mensajes en el nuevo correo. Se utilizará para ingresar y recuperar tu contraseña. Las otras sesiones se cerrarán al cambiarlo.</p>
+        <button className="primary" disabled={busy}>Guardar correo</button>
+      </form>:<p className="muted">Para actualizar el correo de acceso y recuperación, el perfil o la unidad, contacta al administrador de cuentas.</p>}</section>
       <section className="panel pad"><h2>Cambiar contraseña</h2><form className="action-form" onSubmit={event=>save(event,true)}>
         <label className="field">Contraseña actual<input name="current_password" type="password" autoComplete="current-password" maxLength={200} required/></label>
         <label className="field">Nueva contraseña<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required/></label>

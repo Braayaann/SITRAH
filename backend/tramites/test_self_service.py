@@ -12,6 +12,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 
 from .models import AccountEvent, Profile, RecoveryThrottle, Unit
+from .account_management import account_state
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
@@ -100,7 +101,8 @@ class SelfServiceTest(TestCase):
     def test_profile_is_own_only_and_privileged_fields_cannot_be_changed(self):
         self.assertEqual(self.client.get('/api/account/profile/').status_code,401)
         self.client.force_login(self.user)
-        result=self.post('profile',{'first_name':'Nombre nuevo','last_name':'Apellidos nuevos'})
+        revision=self.client.get('/api/account/profile/').json()['revision']
+        result=self.post('profile',{'first_name':'Nombre nuevo','last_name':'Apellidos nuevos','revision':revision})
         self.assertEqual(result.status_code,200,result.content)
         self.assertEqual(result.json()['username'],'persona')
         self.assertEqual(result.json()['unit'],'Unidad ficticia')
@@ -166,7 +168,7 @@ class SelfServiceTest(TestCase):
         Profile.objects.create(user=manager,role='direccion_dea',can_manage_users=True)
         self.client.force_login(manager)
         result=self.client.post(f'/api/manage/accounts/{self.user.profile.pk}/',{
-            'action':'update','before':{'role':'requirente','unit':self.user.profile.unit_id,'active':True},
+            'action':'update','before':account_state(self.user.profile),
             'role':'requirente','unit':self.user.profile.unit_id,'active':True,'email':'nuevo@example.test',
         },content_type='application/json')
         self.assertEqual(result.status_code,200,result.content)
