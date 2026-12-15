@@ -12,6 +12,7 @@ from tramites.flow import ROLES, USER_MANAGER_ROLE
 from tramites.models import AnnualSequence, Case, Profile, Unit
 from tramites.identity import account_email
 from tramites.validation import Invalid
+from tramites.unit_catalog import REQUESTING_UNITS, canonical_unit_name
 
 
 class Command(BaseCommand):
@@ -29,7 +30,8 @@ class Command(BaseCommand):
     def verify_initial_installation(self, User):
         if settings.SITRAH_DEMO:
             raise CommandError("El alta inicial de la Facultad requiere el modo de demostración desactivado.")
-        if any(model.objects.exists() for model in (User, Profile, Unit, Case, AnnualSequence)):
+        if (any(model.objects.exists() for model in (User, Profile, Case, AnnualSequence))
+                or Unit.objects.exclude(name__in=REQUESTING_UNITS).exists()):
             raise CommandError("El alta inicial requiere una base vacía. Se conservaron todas las cuentas y datos.")
         if any(path.is_file() for path in Path(settings.MEDIA_ROOT).rglob("*")):
             raise CommandError("El almacenamiento de documentos debe estar vacío para el alta inicial.")
@@ -75,7 +77,7 @@ class Command(BaseCommand):
         user.save()
         unit = None
         if options["role"] == "requirente":
-            unit, _ = Unit.objects.get_or_create(name=options["unit"].strip())
+            unit, _ = Unit.objects.get_or_create(name=canonical_unit_name(options["unit"]))
         Profile.objects.create(user=user, role=options["role"], unit=unit, can_manage_users=initial)
         self.stdout.write(self.style.SUCCESS(
             "Cuenta inicial de Dirección DEA creada con acceso a Gestión de usuarios y Estadísticas."

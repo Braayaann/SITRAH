@@ -16,6 +16,7 @@ from django.db import connection, connections, transaction
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from .models import AnnualSequence, Case, Consultation, Document, Event, Profile, Unit
+from .unit_catalog import REQUESTING_UNITS
 from .release_workflow import next_folio
 from .validation import NO_ACADEMIC_CERTIFICATE, TEACHING
 
@@ -744,8 +745,9 @@ class InitialFacultyAccountTest(TestCase):
         self.assertTrue(user.check_password("Prueba-local-2026"))
         self.assertFalse(user.is_superuser)
         self.assertTrue(user.profile.manages_users)
-        for model in (Case, Document, Unit, AnnualSequence):
+        for model in (Case, Document, AnnualSequence):
             self.assertFalse(model.objects.exists())
+        self.assertEqual(set(Unit.objects.values_list('name', flat=True)), set(REQUESTING_UNITS))
         with self.assertRaisesMessage(CommandError, "base vacía"):
             self.create_initial("otra-dea")
         self.assertEqual(get_user_model().objects.count(), 1)

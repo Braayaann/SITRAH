@@ -3,6 +3,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from tramites.flow import ROLES
 from tramites.models import Profile, Unit
+from tramites.unit_catalog import canonical_unit_name
 
 class Command(BaseCommand):
     help = "Asigna a un usuario de Django un perfil operativo de SITRAH."
@@ -22,7 +23,7 @@ class Command(BaseCommand):
             name=(options["unit"] or "").strip()
             if not name or len(name)>160:
                 raise CommandError("Para un requirente indica --unit con el nombre de la unidad.")
-            unit,_=Unit.objects.get_or_create(name=name)
+            unit,_=Unit.objects.get_or_create(name=canonical_unit_name(name))
         role = options["role"]
         Profile.objects.filter(user=user, can_manage_users=True).exclude(role=role).update(can_manage_users=False)
         Profile.objects.update_or_create(user=user,defaults={"role":role,"unit":unit})

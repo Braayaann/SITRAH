@@ -7,6 +7,7 @@ from tramites.flow import ROLES
 from tramites.models import Case, Installment, Profile, Unit
 from tramites.views import record
 from tramites.identity import account_email
+from tramites.unit_catalog import REQUESTING_UNITS
 
 class Command(BaseCommand):
     help = "Crea cuentas y expedientes ficticios para evaluación local."
@@ -16,8 +17,9 @@ class Command(BaseCommand):
         if not settings.SITRAH_DEMO:
             self.stderr.write("Activa SITRAH_DEMO=1 para habilitar los datos ficticios.")
             return
-        unit,_ = Unit.objects.get_or_create(name="Departamento de Literatura")
-        Unit.objects.get_or_create(name="Departamento de Historia")
+        for name in REQUESTING_UNITS:
+            Unit.objects.get_or_create(name=name)
+        unit = Unit.objects.get(name="Departamento de Literatura")
         users={}
         for role,label in ROLES.items():
             u,created=get_user_model().objects.get_or_create(username=role,defaults={"first_name":label})
