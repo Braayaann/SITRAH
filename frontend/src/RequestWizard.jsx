@@ -1,5 +1,7 @@
 import React,{useRef,useState} from 'react';
 import PdfAttachment from './PdfAttachment.jsx';
+import SuggestedInput from './SuggestedInput.jsx';
+import {HISTORY_FIELDS} from './form-suggestions.js';
 import {ACTIVITIES,CERTIFICATES,HIERARCHY,MONTHS,NO_ACADEMIC_CERTIFICATE,clp,initialData,isTeaching,sectionError,stepsFor,submissionData,today} from './request-form.js';
 
 const labels={requester:'Nombre del solicitante responsable',position:'Cargo del solicitante',contact:'Correo de contacto',requester_phone:'Teléfono o anexo de contacto',provider:'Nombre completo del prestador',identifier:'RUT del prestador',email:'Correo del prestador',address:'Dirección: calle y número',locality:'Comuna y ciudad',provider_phone:'Teléfono del prestador',nationality:'Indica la nacionalidad',start:'Fecha de inicio del convenio',end:'Fecha de término del convenio',weekly_hours:'Horas semanales',total_hours:'Horas totales del convenio',lective_hours:'Horas lectivas / directas totales',non_lective_hours:'Horas no lectivas / indirectas totales',supervisor:'Nombre del supervisor responsable',supervisor_identifier:'RUT del supervisor',service_location:'Localidad de prestación del servicio',work:'Labor específica a realizar',justification:'Objetivo / justificación',cost_center:'Centro de costo',amount:'Monto total bruto del convenio',travel_reason:'Detalle de viáticos',public_entity:'Institución del vínculo vigente',public_duties:'Cargo o labor del vínculo vigente',public_hours:'Horas semanales del vínculo vigente',public_schedule:'Jornada y horario del vínculo vigente',public_period:'Período del vínculo vigente',remarks:'Observaciones adicionales',summer_reason:'Justificación de labores en enero o febrero'};
@@ -20,7 +22,10 @@ export default function RequestWizard({ctx,item,busy,submit,cancel}){
   if(key==='chilean_id')next.identity_type=value==='no'?'passport':'rut';
   return next;
  });setMessage('');}
- function input(key,{type='text',required=true,wide=false,note,...attrs}={}){return <Field key={key} label={key==='identifier'&&data.identity_type==='passport'?'Número de pasaporte vigente':labels[key]} required={required} wide={wide} note={note}><input name={key} required={required} type={type} value={data[key]??''} onChange={e=>change(key,e.target.value)} maxLength={type==='text'?1000:undefined} {...attrs}/></Field>}
+ function input(key,{type='text',required=true,wide=false,note,...attrs}={}){
+  const Input=HISTORY_FIELDS.has(key)?SuggestedInput:'input';
+  return <Field key={key} label={key==='identifier'&&data.identity_type==='passport'?'Número de pasaporte vigente':labels[key]} required={required} wide={wide} note={note||(key==='locality'?'Escribe al menos dos letras y selecciona una comuna. También puedes indicar otra ciudad si corresponde.':undefined)}><Input name={key} required={required} type={type} value={data[key]??''} onChange={e=>change(key,e.target.value)} maxLength={type==='text'?1000:undefined} {...attrs}/></Field>;
+ }
  function select(key,label,options,{required=true,note}={}){return <Field label={label} required={required} note={note}><select name={key} required={required} value={data[key]??''} onChange={e=>change(key,e.target.value)}><option value="">Seleccionar</option>{options.map(option=>{const [v,l]=Array.isArray(option)?option:[option,option];return <option key={v} value={v}>{l}</option>})}</select></Field>}
  function textarea(key){return <Field label={labels[key]} required wide><textarea name={key} rows="3" required maxLength="2500" value={data[key]||''} onChange={e=>change(key,e.target.value)}/></Field>}
  function visit(target){

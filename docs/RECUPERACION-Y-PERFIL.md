@@ -14,12 +14,12 @@
 2. Configurar en el entorno del servidor:
 
 ```dotenv
-EMAIL_HOST_USER=cuenta-remitente@gmail.com
+EMAIL_HOST_USER=clavesdeaffh@uchile.cl
 EMAIL_HOST_PASSWORD=contraseña-de-aplicación
 SITRAH_PUBLIC_URL=https://3.141.41.9
 ```
 
-Los valores son ejemplos; reemplazarlos en el `.env` privado o gestor de secretos del despliegue. `SITRAH_PUBLIC_URL` debe ser el origen público exacto, sin parámetros ni fragmentos. Con dominio institucional, usar ese dominio. Solo localhost admite HTTP para desarrollo.
+La cuenta remitente definida es `clavesdeaffh@uchile.cl` (Google Workspace). La contraseña y la URL son valores de ejemplo: completarlos en el `.env` privado o gestor de secretos del despliegue. Modificar `.env.example` no activa el correo del servidor. Si la política de Workspace no permite contraseñas de aplicación, solicitar a TI una alternativa autorizada; la integración actual usa SMTP con usuario y contraseña de aplicación. `SITRAH_PUBLIC_URL` debe ser el origen público exacto, sin parámetros ni fragmentos. Con dominio institucional, usar ese dominio. Solo localhost admite HTTP para desarrollo.
 
 3. El backend conecta a `smtp.gmail.com`, puerto 587, usando STARTTLS. Verificar que Amazon permita esa salida de red. El remitente corresponde a `EMAIL_HOST_USER`.
 4. Desplegar el código y recrear el backend con su nueva configuración. El arranque Docker aplica la migración `0008_recovery_throttle`; el despliegue debe esperar la salud del backend antes de habilitar el frontend.
