@@ -8,7 +8,7 @@ export const CERTIFICATES=['Título profesional','Grado académico','Alumno regu
 export const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago'}).format(new Date());
 export const clp=n=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(n||0);
 export const isTeaching=category=>[HIERARCHY,COURSE,'Docencia por curso','Docencia'].includes(category);
-export const stepsFor=(category,editing=false)=>['Identificación','Prestador','Actividad',...(category===HIERARCHY?[]:['Financiamiento']),'Declaraciones',...(!editing?['Datos bancarios']:[]),'Documentos'];
+export const stepsFor=category=>['Identificación','Prestador','Actividad',...(category===HIERARCHY?[]:['Financiamiento']),'Declaraciones','Documentos'];
 export function validRut(value){
  const rut=String(value||'').replace(/[.\s-]/g,'').toUpperCase();
  if(!/^\d{1,8}[0-9K]$/.test(rut)||!Number(rut.slice(0,-1)))return false;
@@ -41,8 +41,8 @@ export function sectionError(section,d){
 }
 export function initialData(ctx,item){
  const d=item?.data;
- return d?{...d,certificate_type:d.certificate_type==='Experticia'?'':d.certificate_type,public_employee:d.public_employee?'sí':'no',nationality_choice:d.nationality==='Chilena'?'Chilena':'Otra',chilean_id:d.identity_type==='rut'?'sí':'no',installments:item.installments.map(({month,amount})=>({month,amount})),bank:{pending:true}}:
- {request_date:today(),requester:ctx.user.name,position:'Secretaria',contact:ctx.user.email||'',honorarium_type:'Persona Natural',identity_type:'rut',nationality_choice:'Chilena',nationality:'Chilena',chilean_id:'sí',category:COURSE,public_employee:'',travel:'no',bank:{pending:true},installments:[]};
+ return d?{...d,certificate_type:d.certificate_type==='Experticia'?'':d.certificate_type,public_employee:d.public_employee?'sí':'no',nationality_choice:d.nationality==='Chilena'?'Chilena':'Otra',chilean_id:d.identity_type==='rut'?'sí':'no',installments:item.installments.map(({month,amount})=>({month,amount}))}:
+ {request_date:today(),requester:ctx.user.name,position:'Secretaria',contact:ctx.user.email||'',honorarium_type:'Persona Natural',identity_type:'rut',nationality_choice:'Chilena',nationality:'Chilena',chilean_id:'sí',category:COURSE,public_employee:'',travel:'no',installments:[]};
 }
 export function submissionData(d,item){
  const out={...d,form_version:2,version:item?.version,public_employee:d.public_employee==='sí',amount:d.category===HIERARCHY?null:Number(d.amount),installments:d.category===HIERARCHY?[]:d.installments.map(p=>({month:p.month,amount:Number(p.amount)}))};

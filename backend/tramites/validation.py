@@ -16,17 +16,6 @@ COURSE = "Docencia por curso o diplomado"
 NO_ACADEMIC_CERTIFICATE = "Sin respaldo académico"
 CERTIFICATES = ("Título profesional", "Grado académico", "Alumno regular", "Otro certificado afín", NO_ACADEMIC_CERTIFICATE)
 TEACHING_HOURS = ("lective_hours", "non_lective_hours")
-BANK_FIELDS = {"bank_name":"banco", "account_type":"tipo de cuenta", "account_number":"número de cuenta", "holder":"titular de la cuenta"}
-
-def validate_bank(value):
-    if not isinstance(value,dict):
-        raise Invalid("Revisa los datos bancarios.")
-    if not value or value.get("pending") is True:
-        return {}
-    out = {k:string(value,k,label,120) for k,label in BANK_FIELDS.items()}
-    if not re.fullmatch(r"[0-9 -]{3,40}",out["account_number"]) or not any(c.isdigit() for c in out["account_number"]):
-        raise Invalid("Revisa el número de cuenta.")
-    return out
 
 def string(data, field, label, limit=200, required=True):
     value = data.get(field, "")
@@ -41,6 +30,8 @@ def read_date(value, label):
         raise Invalid(f"Indica una fecha válida para {label}.")
 
 def validate_payload(data):
+    if data.get("bank") not in (None, {}, {"pending": True}):
+        raise Invalid("Adjunta el formulario bancario firmado en PDF en la sección Documentos.")
     required = {
         "requester":"responsable", "position":"cargo", "contact":"correo de contacto",
         "provider":"nombre del prestador", "identifier":"RUT o pasaporte",

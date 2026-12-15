@@ -76,6 +76,7 @@ class Case(models.Model):
     stage = models.CharField(max_length=30, default="documental")
     returned_from = models.CharField(max_length=30, blank=True)
     review_queue = models.JSONField(default=list, blank=True)
+    # Solo para conservar registros históricos. Los trámites actuales usan el PDF firmado.
     bank = models.JSONField(default=dict, blank=True)
     analyst = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="assigned_cases")
     version = models.PositiveIntegerField(default=1)

@@ -64,7 +64,7 @@ test('budget requires a yes/no classification and submits real booleans', async 
     stages:[['presupuesto','Presupuesto','direccion_dea']]};
   const c = {id:1,number:'PRUEBA-UTM',unit:'Unidad ficticia',provider:'Prestador ficticio',
     category:'Otras actividades',stage:'presupuesto',version:1,pending:true,amount:2001,
-    data:{},bank:null,installments:[],documents:[],events:[],consultations:[]};
+    data:{},installments:[],documents:[],events:[],consultations:[]};
   const calls=[];
   await renderDetail(ctx,c,false,data=>calls.push(data));
   const select=[...document.querySelectorAll('select')].find(el=>el.closest('label').textContent.includes('¿Es mayor a 20 UTM?'));
@@ -86,7 +86,7 @@ test('DEA can classify an existing case without advancing its current stage', as
   const renderDetail=await detailHarness(t);
   const ctx={user:{role:'direccion_dea'},specialties:{},roles:{personas:'Gestión de Personas'},stages:[['firma_autoridad','Firma de autoridad','personas']]};
   const c={id:1,number:'PRUEBA-ANTERIOR',unit:'Unidad',provider:'Ficticio',stage:'firma_autoridad',version:1,
-    pending:false,can_classify_approval:true,data:{},bank:null,installments:[],documents:[],events:[],consultations:[]};
+    pending:false,can_classify_approval:true,data:{},installments:[],documents:[],events:[],consultations:[]};
   const calls=[];
   await renderDetail(ctx,c,false,data=>calls.push(data));
   const select=document.querySelector('select');
@@ -107,7 +107,7 @@ test('budget updates keep one calculation form and remove it when the stage ends
   let c = {
     id: 6, number: 'SIT-PRUEBA', unit: 'Unidad ficticia', provider: 'Persona ficticia',
     category: 'Docencia por jerarquía', stage: 'presupuesto', stage_since: '2026-12-02T12:00:00Z',
-    version: 1, pending: true, amount: null, bank: {}, can_edit_bank: true,
+    version: 1, pending: true, amount: null, can_upload_bank: true, bank_form_present: false,
     data: {category: 'Docencia por jerarquía', start: '2026-12-03', end: '2026-12-31', amount: null},
     consultations: [], installments: [], documents: [], events: [],
   };
@@ -148,7 +148,9 @@ test('budget updates keep one calculation form and remove it when the stage ends
   assert.equal(forms().length, 0);
   assert.equal(buttons('Guardar cálculo docente').length, 0);
   assert.equal(buttons('Confirmar acción').length, 0);
-  assert.equal(buttons('Guardar datos bancarios').length, 1);
+  assert.equal(buttons('Guardar datos bancarios').length, 0);
+  assert.equal(buttons('Guardar formulario bancario').length, 1);
+  assert.doesNotMatch(document.body.textContent,/Datos bancarios|Número de cuenta|Titular de la cuenta/i);
 });
 
 test('elaboration removes a prepared PDF immediately and sends the final selection once', async t => {
@@ -159,7 +161,7 @@ test('elaboration removes a prepared PDF immediately and sends the final selecti
   };
   const c = {
     id: 7, number: 'CH/0001/2026', provider: 'Persona ficticia', unit: 'Unidad ficticia',
-    stage: 'elaboracion', version: 1, pending: true, bank: null,
+    stage: 'elaboracion', version: 1, pending: true,
     data: {}, consultations: [], installments: [], documents: [], events: [],
     valid_stage_document_kinds: ['convenio', 'declaracion_simple'],
   };
@@ -213,7 +215,7 @@ test('cancellation shows a warning and requires a reason before confirmation', a
   const ctx={user:{role:'personas'},specialties:{},roles:{personas:'Gestión de Personas'},
     stages:[['documental','Revisión documental','secretaria_dea']]};
   const c={id:9,number:'CH/0009/2026',provider:'Ejemplo',unit:'Unidad',stage:'documental',
-    version:1,pending:false,bank:null,can_cancel:true,data:{},consultations:[],installments:[],documents:[],events:[]};
+    version:1,pending:false,can_cancel:true,data:{},consultations:[],installments:[],documents:[],events:[]};
   const sent=[];
   await render(ctx,c,false,data=>{sent.push(data);return true;});
   await act(async()=>document.querySelector('.cancel-expediente').click());
@@ -246,7 +248,7 @@ test('the visible case progress distinguishes current, returned, cancelled and c
     ['pago','Pago y cierre','contabilidad'],
   ]};
   const c={id:10,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'academica',
-    stage_since:'2026-12-04T15:11:00Z',version:1,pending:false,bank:null,data:{},
+    stage_since:'2026-12-04T15:11:00Z',version:1,pending:false,data:{},
     consultations:[{decision:'pending'}],installments:[],documents:[],events:[]};
   const progress=()=>document.querySelector('.case-progress');
   const steps=()=>progress().querySelector('ol');
@@ -288,7 +290,7 @@ test('history numbers events from the first action while keeping the newest firs
   const first={...event,action:'Solicitud ingresada'};
   const second={...event,action:'Documento adjuntado',note:'Memorando de ejemplo'};
   const c={id:11,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'documental',
-    stage_since:event.created_at,version:1,pending:false,bank:null,data:{},
+    stage_since:event.created_at,version:1,pending:false,data:{},
     consultations:[],installments:[],documents:[],events:[second,first]};
 
   await render(ctx,c);
@@ -308,7 +310,7 @@ test('stage PDF fields show every document and submit the selected files with th
   const render = await detailHarness(t);
   const ctx={user:{role:'requirente'},roles:{},specialties:{},stages:[['boletas','Boleta e informe','requirente']]};
   const c={id:12,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'boletas',
-    version:1,pending:true,bank:null,can_upload_bank:true,bank_form_present:false,data:{},
+    version:1,pending:true,can_upload_bank:true,bank_form_present:false,data:{},
     consultations:[],installments:[{id:3,month:'2026-12',amount:5000}],active_installment:3,
     required_payment_documents:['certificado_cuota','boleta'],documents:[],events:[]};
   const sent=[];
@@ -355,7 +357,7 @@ test('payment shows the installment number and enforces the agreement start date
   const installments=[{id:3,month:'2027-10',amount:90000},{id:4,month:'2027-11',amount:105000},
     {id:5,month:'2027-12',amount:125000}];
   const c={id:12,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'pago',
-    version:1,pending:true,bank:null,data:{start:'2024-10-01'},consultations:[],
+    version:1,pending:true,data:{start:'2024-10-01'},consultations:[],
     installments,active_installment:3,documents:[],events:[]};
   const current=()=>document.querySelector('.case-action-installment dd').textContent;
   const dateInput=()=>document.querySelector('input[type=date]');
@@ -415,7 +417,7 @@ test('shows current consultation results beside the Academic decision', async t=
   const ctx={user:{role:'academica'},roles:{},specialties:{extension:'Extensión',pregrado:'Pregrado'},
     stages:[['academica','Dirección Académica','academica']]};
   const c={id:19,number:'PRUEBA',provider:'Ejemplo',unit:'Unidad',stage:'academica',version:1,pending:true,
-    stage_since:'2026-12-04T15:00:00Z',bank:null,data:{},installments:[],documents:[],events:[],
+    stage_since:'2026-12-04T15:00:00Z',data:{},installments:[],documents:[],events:[],
     consultations:[
       {id:1,specialty:'extension',decision:'observed',created_at:'2026-12-04T14:00:00Z',answer:'Respuesta anterior'},
       {id:2,specialty:'extension',decision:'approved',created_at:'2026-12-04T16:00:00Z',answer:'Visto conforme'},

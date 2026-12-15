@@ -27,7 +27,7 @@ Cada área da su propio visto bueno en la etapa que le corresponde. El sistema h
 | 9 | Contraloría | El trámite ocurre fuera de SITRAH. **Gestión de Personas** registra el resultado y adjunta el decreto con su número. |
 | 10 | Boleta e informe | La **unidad requirente** adjunta la boleta y el informe de prestación por cuota. La boleta debe identificar el decreto. |
 | 11 | Revisión contable | **Contabilidad** verifica los respaldos y puede pedir que la unidad corrija un documento. |
-| 12 | Pago y cierre | **Contabilidad** confirma los datos bancarios vigentes, adjunta el comprobante y registra la fecha del pago por cuota. El expediente se cierra cuando se registran todas las cuotas. |
+| 12 | Pago y cierre | **Contabilidad** verifica el formulario bancario firmado, adjunta el comprobante y registra la fecha del pago por cuota. El expediente se cierra cuando se registran todas las cuotas. |
 
 **Número de solicitud, número de convenio y número de decreto son distintos.** El primero identifica el expediente en SITRAH; el segundo identifica el convenio elaborado en el sistema universitario; el tercero corresponde al decreto y se usa en la boleta.
 
@@ -47,7 +47,7 @@ La unidad corrige, el sistema retoma la etapa que devolvió y repite las revisio
 | Académica pide cambiar las horas | Unidad → Dirección DEA recalcula y vuelve a validar → Académica vuelve a revisar. |
 | Decanato observa solo el monto | Unidad → Dirección DEA vuelve a validar → Decanato. No se repite Académica si no se cambió nada que deba revisar. |
 | Contabilidad observa una boleta | Unidad adjunta el PDF corregido → Contabilidad. No vuelve a etapas académicas. |
-| Se corrige únicamente la cuenta bancaria | La DEA actualiza el dato sin mover el expediente. Contabilidad verifica la cuenta vigente antes del pago. |
+| Se corrige únicamente la cuenta bancaria | La unidad o la DEA adjunta el nuevo PDF firmado. Contabilidad revisa la versión vigente antes del pago. |
 
 ## 3. Reglas del formulario y los documentos
 
@@ -56,7 +56,7 @@ La unidad corrige, el sistema retoma la etapa que devolvió y repite las revisio
 - **Fechas:** inicio y término dentro del mismo año calendario. Se quitó el tope automático de seis meses; la revisión del plazo es manual. En febrero se bloquea el ingreso de solicitudes nuevas, no los pagos.
 - **Datos del prestador:** identificación por RUT o pasaporte, contacto, domicilio y nacionalidad. Si se informa un vínculo con otra institución pública, se despliegan campos adicionales.
 - **Documentos iniciales:** memo o respaldo de la unidad, identificación, CV y título, grado o acreditación de experticia. Las declaraciones juradas que acompañan al convenio se incorporan en elaboración y se devuelven firmadas; no se exigen al ingresar la solicitud.
-- **Datos bancarios:** el requirente puede ingresarlos al crear la solicitud o indicar que están pendientes. Secretaría DEA y Dirección DEA pueden consultar, completar o corregir la información de expedientes abiertos. Contabilidad la consulta tras el decreto. Académica, Decanato y las direcciones consultadas no ven esos datos. La auditoría registra quién hizo el cambio y cuándo, sin copiar el número de cuenta al historial.
+- **Formulario bancario firmado.** La unidad requirente puede adjuntar el PDF al crear o corregir una solicitud. Durante la tramitación, la unidad, Secretaría DEA y Dirección DEA pueden adjuntarlo o reemplazarlo. Contabilidad puede consultarlo a partir del decreto y debe verificarlo antes de registrar el pago. El PDF bancario queda fuera del ZIP de antecedentes.
 - **Visibilidad:** el requirente accede a expedientes de su unidad y puede seguir su avance. Un perfil consultado accede a sus propias consultas y a un resumen restringido del expediente. Gestión de Personas puede descargar los antecedentes juntos cuando llega la etapa de elaboración.
 
 ## 4. Cómo levantarlo y probarlo
@@ -72,8 +72,8 @@ Abre [http://localhost:8080](http://localhost:8080). En el modo de demostración
 | Usuario | Para qué usarlo |
 | --- | --- |
 | `requirente` | Crear una solicitud, corregirla, subir los PDF firmados y entregar boletas e informes. |
-| `secretaria_dea` | Revisar requisitos, devolver o visar. También puede completar datos bancarios. |
-| `direccion_dea` | Registrar cálculo docente, aprobar presupuesto y gestionar datos bancarios. |
+| `secretaria_dea` | Revisar requisitos, devolver o visar. También puede adjuntar el formulario bancario firmado. |
+| `direccion_dea` | Registrar cálculo docente, aprobar presupuesto y adjuntar el formulario bancario firmado. |
 | `academica` | Consultar a otra dirección, revisar la respuesta y dar el visto bueno académico. |
 | `extension`, `pregrado`, `postgrado` | Responder una consulta que les fue asignada. |
 | `decanato` | Dar el visto bueno de Decanato. |
@@ -101,7 +101,7 @@ El arranque aplica las migraciones. La base y los archivos usan volúmenes separ
 | [frontend/src/main.jsx](frontend/src/main.jsx) | Interfaz React: login, bandejas, formulario, expediente y acciones. |
 | [backend/tramites/flow.py](backend/tramites/flow.py) | Catálogo de etapas, perfiles y documentos por etapa. |
 | [backend/tramites/views.py](backend/tramites/views.py) | API de sesión, permisos, devoluciones, consultas, documentos y pagos. |
-| [backend/tramites/validation.py](backend/tramites/validation.py) | Validaciones del formulario, cuotas y datos bancarios. |
+| [backend/tramites/validation.py](backend/tramites/validation.py) | Validaciones del formulario, las cuotas y los PDF adjuntos. |
 | [backend/tramites/models.py](backend/tramites/models.py) | Expediente, documentos, cuotas, consultas y eventos de auditoría. |
 | [backend/tramites/tests.py](backend/tramites/tests.py) | Pruebas del flujo completo y de los permisos y reglas críticas. |
 | [README.md](README.md) | Instrucciones técnicas de arranque, actualización y configuración. |

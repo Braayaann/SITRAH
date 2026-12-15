@@ -18,13 +18,13 @@ from django.utils import timezone
 from .flow import STAGES, SPECIALTIES, ROLES, REVIEW, STAGE_DOCS, INITIAL_DOCS
 from .release_workflow import approval_route, next_folio, payment_documents
 from .models import Case, Consultation, Document, Event, Installment, Profile, Unit
-from .validation import Invalid, string, read_date, validate_payload, intake_files, check_file, validate_bank, validate_finance, TEACHING, TEACHING_HOURS
+from .validation import Invalid, string, read_date, validate_payload, intake_files, check_file, validate_finance, TEACHING, TEACHING_HOURS
 
 logger = logging.getLogger(__name__)
 
 INDEX = {s[0]: i for i,s in enumerate(STAGES)}
 STAGE_ROLES = {key: role for key, _, role in STAGES}
-BANK_EDITORS = {"secretaria_dea","direccion_dea"}
+BANK_FORM_UPLOADERS = {"requirente","secretaria_dea","direccion_dea"}
 BANK_FORM = "formulario_bancario"
 APPROVAL_LABELS = {"internal":"Aprobación interna", "comptroller":"Contraloría"}
 FINANCIAL = {"amount","cost_center","start","end","category","weekly_hours","total_hours","travel","travel_reason",*TEACHING_HOURS}
@@ -154,10 +154,10 @@ def classify_approval(c,value):
     return "Monto bruto total mayor a 20 UTM: "+("Sí" if value else "No (menor o igual)")+" · "+APPROVAL_LABELS[c.approval_route]
 
 def bank_access(c,p):
-    return p.role in BANK_EDITORS or (p.role=="contabilidad" and bool(c.decree))
+    return p.role in BANK_FORM_UPLOADERS or (p.role=="contabilidad" and bool(c.decree))
 
 def can_upload_bank(c,p):
-    return p.role in BANK_EDITORS | {"requirente"} and not (c.closed_at or c.cancelled_at)
+    return p.role in BANK_FORM_UPLOADERS and not (c.closed_at or c.cancelled_at)
 
 def relevant_documents(c):
     docs=c.documents.all()
@@ -222,16 +222,13 @@ def cases(request):
     data=body(request,multipart=True)
     data["request_date"]=timezone.localdate().isoformat()
     clean,parts=validate_payload(data)
-    bank=validate_bank(data.get("bank",{}))
     intake_files(request,clean)
     with transaction.atomic():
-        c=Case.objects.create(folio=next_folio(),unit=p.unit,created_by=request.user,payload=clean,bank=bank,stage="intake")
+        c=Case.objects.create(folio=next_folio(),unit=p.unit,created_by=request.user,payload=clean,stage="intake")
         Installment.objects.bulk_create([Installment(case=c,**x) for x in parts])
         for kind,f in request.FILES.items():
             add_file(c,request.user,kind,f)
         record(c,request.user,"Solicitud ingresada",dest="documental")
-        if bank:
-            record(c,request.user,"Datos bancarios ingresados")
     return JsonResponse({"id":c.pk,"number":c.number},status=201)
 
 @api("GET")
@@ -242,12 +239,11 @@ def detail(request,pk):
     docs=c.documents.all()
     if special:
         docs=docs.filter(kind__in=("memo","titulo","experticia"))
-    if not (bank_access(c,p) or p.role=="requirente"):
+    if not bank_access(c,p):
         docs=docs.exclude(kind=BANK_FORM)
     cons=c.consultations.all()
     if special:
         cons=cons.filter(specialty=p.role)
-    bank_visible=bank_access(c,p)
     part=active_installment(c) if not special and c.stage in ("boletas","contabilidad","pago") else None
     required_payment = sorted(payment_documents(c,part)) if part else []
     may_act=can_act(c,p)
@@ -256,8 +252,7 @@ def detail(request,pk):
     last_transition=c.events.exclude(origin=F("destination")).order_by("-id").first() if c.stage=="boletas" else None
     out=summary(c,p)|{"data":payload,"version":c.version,"review_queue":c.review_queue,
         "analyst":(c.analyst.get_full_name() or c.analyst.username) if c.analyst_id and not special else None,
-        "bank":c.bank if bank_visible else None,"can_edit_bank":p.role in BANK_EDITORS and not (c.closed_at or c.cancelled_at),
-        "can_upload_bank":can_upload_bank(c,p),"bank_form_present":(bank_visible or p.role=="requirente") and docs.filter(kind=BANK_FORM).exists(),
+        "can_upload_bank":can_upload_bank(c,p),"bank_form_present":docs.filter(kind=BANK_FORM).exists(),
         "can_cancel":p.role=="personas" and not (c.cancelled_at or c.closed_at) and not c.installments.filter(paid_on__isnull=False).exists(),
         "can_recover":p.role=="personas" and bool(c.cancelled_at),
         "exceeds_20_utm":c.exceeds_20_utm,"approval_route":route,
@@ -438,16 +433,6 @@ def apply_action(request,pk,failed_uploads):
             c.cancelled_at=None
             record(c,request.user,"Expediente recuperado",note)
         return JsonResponse({"id":c.pk,"version":c.version})
-    if operation=="bank":
-        if p.role not in BANK_EDITORS or c.closed_at or c.cancelled_at:
-            raise Invalid("Tu perfil no puede modificar los datos bancarios.",403)
-        if data.get("version")!=c.version:
-            raise Invalid("El expediente cambió. Actualiza antes de continuar.",409)
-        bank=validate_bank(data.get("bank"))
-        if bank!=c.bank:
-            c.bank=bank
-            record(c,request.user,"Datos bancarios actualizados")
-        return JsonResponse({"id":c.pk,"version":c.version})
     require_current(request,c,data)
     note=string(data,"note","observación",2000,False)
     if operation=="claim":
@@ -514,7 +499,7 @@ def apply_action(request,pk,failed_uploads):
         if c.stage!="pago":
             raise Invalid("El expediente no está en pago.")
         if not c.documents.filter(kind=BANK_FORM).exists() or data.get("bank_verified") is not True:
-            raise Invalid("Confirma los datos bancarios vigentes antes de registrar el pago.")
+            raise Invalid("Verifica el formulario bancario firmado en PDF y confirma su revisión antes de registrar el pago.")
         part=c.installments.filter(pk=data.get("installment") if type(data.get("installment")) is int else None).first()
         if not part or part.paid_on or (not c.legacy_payment and part!=active_installment(c)):
             raise Invalid("Selecciona la cuota pendiente que corresponde al pago.")
@@ -656,7 +641,7 @@ def download(request,pk):
     d=Document.objects.filter(pk=pk,case__in=scope(p,request.user)).select_related("case").first()
     if not d or (p.role in SPECIALTIES and d.kind not in ("memo","titulo","experticia")):
         raise Invalid("Documento no encontrado.",404)
-    if d.kind==BANK_FORM and not (bank_access(d.case,p) or p.role=="requirente"):
+    if d.kind==BANK_FORM and not bank_access(d.case,p):
         raise Invalid("Documento no encontrado.",404)
     try:
         return FileResponse(d.file.open("rb"),as_attachment=True,filename=d.name,content_type="application/pdf",headers={"Cache-Control":"private, no-store"})

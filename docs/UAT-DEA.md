@@ -31,11 +31,12 @@
 | U14. Gestión de usuarios | Dirección DEA autorizada, TI y titular de la cuenta de prueba | El menú aparece solo a la cuenta autorizada. Probar creación desde el modal y el filtro por unidad, cambio obligatorio de contraseña, asignación de perfil y unidad, desactivación con cierre de sesión, reactivación, restablecimiento de contraseña y auditoría. Confirmar acceso denegado para Dirección Académica y para una cuenta de Dirección DEA sin permiso explícito. |
 | U15. Estadísticas | Dirección DEA autorizada | Comparar pendientes y antigüedad por etapa con expedientes de prueba. Hacer una devolución con motivo conocido, aprobar convenios por ambas vías y cerrar un caso. Verificar que abre en el año actual y que elegir un año anterior muestra pendientes al 31 de diciembre y cifras de ese año. Cambiar la medida del gráfico y cotejar las barras y sus etiquetas con la tabla. Comprobar que los cancelados salen de pendientes y que Dirección Académica y una cuenta de Dirección DEA sin permiso explícito reciben acceso denegado. |
 | U16. Respuestas a consultas | Dirección Académica y direcciones consultadas | La bandeja muestra si la dirección respondió. Acciones de la etapa muestra la respuesta vigente antes de visar. |
+| U17. Formulario bancario en PDF | Unidad requirente, Secretaría DEA, Dirección DEA y Contabilidad | Crear y corregir una solicitud sin campos bancarios manuales. Pasar de Declaraciones a Documentos. Probar el envío sin PDF bancario y su incorporación posterior. Verificar que el pago exige el PDF y su revisión incluso si existen valores históricos. Reemplazar el PDF y comprobar que Dirección Académica no lo ve ni lo descarga. |
 
 ## Registro de hallazgos
 
 | Caso | Versión / fecha | Rol / folio ficticio | Resultado | Pasos para repetir y evidencia | Gravedad | Responsable / reprueba |
 | --- | --- | --- | --- | --- | --- | --- |
-| U01–U16 | Por completar | Por completar | Pendiente | Captura sin datos personales, resultado esperado y obtenido | Por clasificar | Por asignar |
+| U01–U17 | Por completar | Por completar | Pendiente | Captura sin datos personales, resultado esperado y obtenido | Por clasificar | Por asignar |
 
 DEA y Gestión de Personas validan el flujo y sus decisiones. Contabilidad valida los respaldos y la continuidad de las cuotas. TI valida privacidad, recuperación y soporte. La aprobación de la versión queda registrada con fecha, versión y responsables. Bloquean la salida los problemas de acceso indebido, pérdida de expedientes, clasificación equivocada o pago sin respaldo.

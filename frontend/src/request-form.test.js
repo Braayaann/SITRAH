@@ -1,11 +1,21 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {HIERARCHY,COURSE,financeError,sectionError,stepsFor,submissionData,validRut} from './request-form.js';
+import {HIERARCHY,COURSE,financeError,initialData,sectionError,stepsFor,submissionData,validRut} from './request-form.js';
 const activity={category:COURSE,request_date:'2026-03-01',start:'2026-03-01',end:'2026-12-31',supervisor_identifier:'12.345.678-5',weekly_hours:'2.5',total_hours:'10.5',lective_hours:'8',non_lective_hours:'2.5'};
 test('hierarchy skips financing while course keeps it',()=>{
  assert.equal(stepsFor(HIERARCHY).includes('Financiamiento'),false);
  assert.equal(stepsFor(COURSE).includes('Financiamiento'),true);
- assert.equal(stepsFor(COURSE,true).includes('Datos bancarios'),false);
+});
+test('new and corrected requests go directly from declarations to PDFs without a bank payload',()=>{
+ for(const category of [COURSE,HIERARCHY]){
+  assert.deepEqual(stepsFor(category).slice(-2),['Declaraciones','Documentos']);
+  assert.ok(!stepsFor(category).includes('Datos bancarios'));
+  for(const item of [undefined,{data:{category},installments:[],version:2}]){
+   const data=initialData({user:{name:'Ejemplo'}},item);
+   assert.ok(!('bank' in data));
+   assert.ok(!('bank' in submissionData({...data,category},item)));
+  }
+ }
 });
 test('calendar allows more than six months but rejects crossing years or retroactive start',()=>{
  assert.equal(sectionError('Actividad',activity),'');
