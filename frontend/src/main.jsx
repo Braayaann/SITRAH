@@ -82,9 +82,9 @@ function Login({ctx,onLogin,onSuccess}){
   return <main className="login-page">
     <section className="login-brand" aria-labelledby="login-faculty">
       <img className="login-photo" src={facultyPhoto}
-          srcSet={`${facultyPhoto} 678w, ${facultyPhotoLarge} 1356w`}
+          srcSet={`${facultyPhoto} 768w, ${facultyPhotoLarge} 1536w`}
           sizes="(max-width: 745px) max(100vw, 368px), max(56vw, 126vh)"
-          width="678" height="452" alt=""/>
+          width="768" height="512" alt=""/>
       <div className="login-brand-text">
         <p>Acceso institucional</p>
         <h1 id="login-faculty">Facultad de Filosofía y Humanidades</h1>
