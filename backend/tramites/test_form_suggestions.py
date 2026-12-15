@@ -11,7 +11,8 @@ class FormSuggestionsTest(TestCase):
         unit = Unit.objects.create(name='Unidad de prueba')
         other = get_user_model().objects.create_user(username='other')
         Case.objects.create(unit=unit, created_by=self.user,
-                            payload={'locality': 'Ñuñoa', 'provider': 'María Pérez'})
+                            payload={'locality': 'Ñuñoa', 'provider': 'María Pérez',
+                                     'identifier': '21278881-3', 'provider_phone': '+56 9 1111 2222'})
         Case.objects.create(unit=unit, created_by=self.user,
                             payload={'provider': 'MARÍA PÉREZ'})
         Case.objects.create(unit=unit, created_by=other,
@@ -32,6 +33,13 @@ class FormSuggestionsTest(TestCase):
         self.assertIn('no-store', response['Cache-Control'])
         result = self.client.get('/api/form-suggestions/', {'field': 'locality', 'q': 'nunoa'})
         self.assertEqual(result.json()['values'], ['Ñuñoa'])
+
+    def test_formatted_queries_find_canonical_rut_and_phones(self):
+        self.client.force_login(self.user)
+        for field, query, expected in [('identifier', '21.278.881', '21278881-3'),
+                                       ('provider_phone', '9 1111', '+56 9 1111 2222')]:
+            result = self.client.get('/api/form-suggestions/', {'field': field, 'q': query})
+            self.assertEqual(result.json()['values'], [expected])
 
     def test_short_query_is_empty_and_history_is_bounded(self):
         self.client.force_login(self.user)

@@ -1,8 +1,11 @@
-import React,{useEffect,useId,useState} from 'react';
+import React,{useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {optionsFor} from './form-suggestions.js';
+import {formattedEdit} from './input-format.js';
 
-export default function SuggestedInput({name,value,onChange,...props}){
+export default function SuggestedInput({name,value,onChange,format,...props}){
  const id=useId(),[history,setHistory]=useState([]),[open,setOpen]=useState(false),[active,setActive]=useState(-1);
+ const input=useRef(null),cursor=useRef(null);
+ useLayoutEffect(()=>{if(cursor.current!==null&&input.current){input.current.setSelectionRange(cursor.current,cursor.current);cursor.current=null;}});
  const options=optionsFor(name,value,history),expanded=open&&options.length>0;
  useEffect(()=>{
   setHistory([]);setActive(-1);
@@ -18,13 +21,18 @@ export default function SuggestedInput({name,value,onChange,...props}){
   },200);
   return()=>{current=false;clearTimeout(timer);controller.abort();};
  },[name,value]);
- function choose(option){onChange({target:{value:option.value}});setOpen(false);setActive(-1);}
+ function choose(option){onChange({target:{value:format?format(option.value):option.value}});setOpen(false);setActive(-1);}
+ function edit(event){
+  if(format){const next=formattedEdit(String(value),event.target.value,event.target.selectionStart??event.target.value.length,event.nativeEvent.inputType,format);cursor.current=next.cursor;onChange({target:{value:next.value}});}
+  else onChange(event);
+  setOpen(true);setActive(-1);
+ }
  function keys(event){
   if(event.key==='Escape'){setOpen(false);setActive(-1);return;}
   if((event.key==='ArrowDown'||event.key==='ArrowUp')&&options.length){event.preventDefault();setOpen(true);setActive(i=>event.key==='ArrowDown'?(i+1)%options.length:(i<=0?options.length-1:i-1));}
   if(event.key==='Enter'&&expanded&&active>=0&&options[active]){event.preventDefault();choose(options[active]);}
  }
- return <div className="suggested-input"><input {...props} name={name} value={value} onChange={e=>{onChange(e);setOpen(true);setActive(-1);}} autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded?id:undefined} aria-activedescendant={expanded&&active>=0?`${id}-${active}`:undefined} onFocus={()=>setOpen(true)} onBlur={()=>{setOpen(false);setActive(-1);}} onKeyDown={keys}/>
+ return <div className="suggested-input"><input {...props} ref={input} name={name} value={value} onChange={edit} autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded?id:undefined} aria-activedescendant={expanded&&active>=0?`${id}-${active}`:undefined} onFocus={()=>setOpen(true)} onBlur={()=>{setOpen(false);setActive(-1);}} onKeyDown={keys}/>
  {expanded&&<ul id={id} role="listbox" aria-label={name==='locality'?'Comunas de Chile y valores anteriores':'Valores de tus solicitudes'} className="suggestion-options">{options.map((option,i)=><li key={option.value} id={`${id}-${i}`} role="option" aria-selected={i===active} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(option)}><span>{option.value}</span><small>{option.detail}</small></li>)}</ul>}
  </div>;
 }

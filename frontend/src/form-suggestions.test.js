@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {optionsFor} from './form-suggestions.js';
-import React,{act,useEffect,useId,useState} from 'react';
+import React,{act,useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
+import {formattedEdit,formatRut,formatMobile} from './input-format.js';
 import {JSDOM} from 'jsdom';
 import {transformWithEsbuild} from 'vite';
 
@@ -33,7 +34,7 @@ test('combobox selects with keyboard, closes on Escape and works when history is
  t.after(async()=>{await act(async()=>root.unmount());dom.window.close();for(const [key,descriptor] of Object.entries(previous))if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];});
  const source=readFileSync(new URL('./SuggestedInput.jsx',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace('export default function','function');
  const {code}=await transformWithEsbuild(source,'SuggestedInput.jsx',{jsx:'transform'});
- const Component=new Function('React','useEffect','useId','useState','optionsFor',code+';return SuggestedInput;')(React,useEffect,useId,useState,optionsFor);
+ const Component=new Function('React','useEffect','useId','useState','optionsFor','useLayoutEffect','useRef','formattedEdit',code+';return SuggestedInput;')(React,useEffect,useId,useState,optionsFor,useLayoutEffect,useRef,formattedEdit);
  let chosen='';await act(async()=>root.render(React.createElement(Component,{name:'locality',value:'nunoa',onChange:event=>{chosen=event.target.value;}})));
  const input=document.querySelector('input');
  await act(async()=>{input.focus();});
@@ -47,4 +48,22 @@ test('combobox selects with keyboard, closes on Escape and works when history is
  assert.equal(input.getAttribute('aria-expanded'),'false');
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,240));});
  assert.equal(input.value,'nunoa');
+});
+
+test('RUT and Chilean mobile formats support pasted values, K and deleting separators',()=>{
+ assert.equal(formatRut('212788813'),'21.278.881-3');
+ assert.equal(formatRut('12.345.678-k'),'12.345.678-K');
+ assert.equal(formatRut(''),'');assert.equal(formatRut('2'),'2');
+ assert.equal(formatMobile('911112222'),'9 1111 2222');
+ assert.equal(formatMobile('+56 9 1111 2222'),'9 1111 2222');
+ assert.equal(formatMobile('56911112222'),'9 1111 2222');
+ for(const value of ['1234','22 1234 5678','+54 11 1234 5678'])assert.equal(formatMobile(value),value);
+ assert.equal(formattedEdit('21.278.881-3','21.278.8813',10,'deleteContentBackward',formatRut).value,'2.127.888-3');
+ assert.equal(formattedEdit('9 1111 2222','9 11112222',6,'deleteContentBackward',formatMobile).value,'9 1112 222');
+ assert.equal(formattedEdit('','212788813',9,'insertFromPaste',formatRut).cursor,12);
+});
+
+test('formatted RUT and phone queries find earlier canonical values',()=>{
+ assert.equal(optionsFor('identifier','21.278.881',['21278881-3'])[0].value,'21278881-3');
+ assert.equal(optionsFor('provider_phone','9 1111',['+56 9 1111 2222'])[0].value,'+56 9 1111 2222');
 });
