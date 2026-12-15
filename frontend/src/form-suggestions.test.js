@@ -37,8 +37,14 @@ test('combobox selects with keyboard, closes on Escape and works when history is
  const Component=new Function('React','useEffect','useId','useState','optionsFor','useLayoutEffect','useRef','formattedEdit',code+';return SuggestedInput;')(React,useEffect,useId,useState,optionsFor,useLayoutEffect,useRef,formattedEdit);
  let chosen='';await act(async()=>root.render(React.createElement(Component,{name:'locality',value:'nunoa',onChange:event=>{chosen=event.target.value;}})));
  const input=document.querySelector('input');
+ input.getBoundingClientRect=()=>({top:window.innerHeight-80,bottom:window.innerHeight-28});
  await act(async()=>{input.focus();});
  assert.equal(input.getAttribute('aria-expanded'),'true');
+ assert.ok(document.querySelector('[role=listbox]').classList.contains('opens-above'));
+ assert.equal(document.querySelector('[role=listbox]').style.maxHeight,'260px');
+ input.getBoundingClientRect=()=>({top:20,bottom:70});
+ await act(async()=>window.dispatchEvent(new dom.window.Event('resize')));
+ assert.equal(document.querySelector('[role=listbox]').classList.contains('opens-above'),false);
  await act(async()=>{input.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));});
  assert.ok(input.getAttribute('aria-activedescendant'));
  await act(async()=>{input.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));});
