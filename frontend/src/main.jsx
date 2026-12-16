@@ -21,7 +21,7 @@ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago'}).f
 const stamp=s=>s?new Date(s).toLocaleString('es-CL',{timeZone:'America/Santiago',dateStyle:'short',timeStyle:'short'}):'—';
 const titles={memo:'Memo o respaldo de la unidad',identidad:'Identificación',cv:'Currículum',titulo:'Título, grado, alumno regular o afín',experticia:'Certificado de experticia',formulario_bancario:'Formulario bancario firmado',permiso:'Autorización para labores remuneradas',declaracion:'Declaración de función pública',otros:'Otros antecedentes',convenio:'Convenio elaborado',firma_prestador:'Convenio firmado por el prestador',firma_autoridad:'Convenio firmado por la autoridad',decreto:'Decreto tramitado',boleta:'Boleta de honorarios',certificado_cuota:'Certificado de boleta',informe:'Informe final de labores',comprobante:'Comprobante de pago'};
 const teaching='Docencia por jerarquía';
-const bankFields={bank_name:'Banco',account_type:'Tipo de cuenta',account_number:'Número de cuenta',holder:'Titular'};
+
 const blankPart=()=>({month:'',amount:''});
 Object.assign(titles,{declaracion_simple:'Declaración jurada simple',declaracion_consanguinidad:'Declaración jurada de consanguinidad',declaracion_simple_firmada:'Declaración simple firmada',declaracion_consang_firmada:'Declaración de consanguinidad firmada'});
 const stepDocs={elaboracion:['convenio','declaracion_simple','declaracion_consanguinidad'],firma_prestador:['firma_prestador','declaracion_simple_firmada','declaracion_consang_firmada'],firma_autoridad:['firma_autoridad'],contraloria:['decreto'],boletas:['boleta','certificado_cuota','informe'],pago:['comprobante']};
@@ -131,7 +131,6 @@ const actionNotice={
   return:'Solicitud devuelta con observaciones.',
   cancel:'Expediente cancelado.',
   recover:'Expediente recuperado.',
-  bank:'Datos bancarios guardados.',
   claim:'Expediente asignado.',
   finance:'Cálculo docente guardado.',
   consult:'Consulta enviada.',
@@ -278,18 +277,10 @@ function List({ctx,rows,inbox,open,create,refresh}){
  <div className="table-wrap"><table><thead><tr><th>Solicitud</th><th>Prestador y unidad</th><th>Etapa actual</th><th>Monto bruto</th><th>Acción</th></tr></thead><tbody>{data.map(r=><tr key={r.id}><td><button className="link" onClick={()=>open(r.id)}>{r.number}</button><small>{r.agreement||'Sin n.º de convenio'}</small></td><td><strong>{r.provider}</strong><small>{r.unit}</small></td><td><span className={'badge '+(r.closed_at?'green':r.returned_from?'amber':'')}>{r.cancelled_at?'Cancelado':r.closed_at?'Finalizado':approvalLabel[r.approval_route]&&r.stage==='contraloria'?approvalLabel[r.approval_route]:nameOf(ctx,r.stage)}</span>{r.approved_at&&!r.cancelled_at&&ctx.user.role==='requirente'&&!r.closed_at&&<small>Convenio aprobado · Ver documentos</small>}{r.installment_count>0&&!r.cancelled_at&&(r.approved_at||r.paid_installment_count>0||r.closed_at)&&<small className="installment-progress">{r.paid_installment_count} de {r.installment_count} {r.installment_count===1?'cuota pagada':'cuotas pagadas'}</small>}{Object.entries(r.current_consultations||{}).map(([specialty,decision])=><small className="row-consultation" key={specialty}>{ctx.specialties[specialty]||specialty} · {consultationStatus[decision]}</small>)}<small>{stamp(r.cancelled_at||r.stage_since)}</small></td><td>{CLP(r.amount)}</td><td><button onClick={()=>open(r.id)}>Ver expediente ↗</button></td></tr>)}</tbody></table>{!data.length&&<p className="empty">No hay solicitudes que coincidan con esta vista.</p>}</div></section></>
 }
 function Flow({ctx}){return <><Heading title="Flujo del proceso" sub="Las etapas de la primera versión siguen el orden confirmado por Dirección DEA."/><div className="flow">{ctx.stages.map(([key,name,role],i)=><article className="panel" key={key}><span className="eyebrow">ETAPA {String(i+1).padStart(2,'0')}</span><h2>{name}</h2><p>{ctx.roles[role]}</p>{key==='academica'&&<span className="badge">Consultas opcionales: {Object.values(ctx.specialties).join(" · ")}</span>}</article>)}</div></>}
-function BankFields({value,change}){
- const pending=value?.pending!==false;
- return <><Field label="Disponibilidad de datos bancarios"><select value={pending?'pending':'known'} onChange={e=>change({...value,pending:e.target.value==='pending'})}><option value="pending">Pendientes</option><option value="known">Disponibles</option></select></Field>{!pending&&Object.entries(bankFields).map(([key,label])=><Field key={key} label={label}><input required value={value[key]||''} onChange={e=>change({...value,[key]:e.target.value})}/></Field>)}</>
-}
 function FinanceFields({data,change}){
  const parts=data.installments, sum=parts.reduce((n,i)=>n+Number(i.amount||0),0);
  function edit(i,key,v){change('installments',parts.map((x,j)=>j===i?{...x,[key]:v}:x))}
  return <><Field label="Monto total bruto (CLP)"><input required type="number" min="1" value={data.amount??''} onChange={e=>change('amount',e.target.value)}/></Field><div className="wide"><h3>Cuotas por mes</h3>{parts.map((part,i)=><div className="part" key={i}><Field label={'Mes '+(i+1)}><input type="month" min={data.start?.slice(0,7)} max={data.end?.slice(0,7)} value={part.month} required onChange={e=>edit(i,'month',e.target.value)}/></Field><Field label="Monto bruto"><input required type="number" min="1" value={part.amount} onChange={e=>edit(i,'amount',e.target.value)}/></Field><button type="button" disabled={parts.length===1} onClick={()=>change('installments',parts.filter((_,j)=>i!==j))}>Quitar</button></div>)}<button type="button" disabled={parts.length===12} onClick={()=>change('installments',[...parts,blankPart()])}>＋ Agregar cuota</button><p className="tip">{parts.length} cuota(s) · Total: <b>{CLP(sum)}</b> · Diferencia: <b>{CLP(Number(data.amount||0)-sum)}</b></p></div></>
-}
-function BankPanel({c,busy,action}){
- const [value,setValue]=useState({...c.bank,pending:!Object.keys(c.bank).length});
- return <section className="panel pad"><h2>Datos bancarios</h2>{c.can_edit_bank?<form className="action-form" onSubmit={e=>{e.preventDefault();action({action:'bank',bank:value})}}><BankFields value={value} change={setValue}/><button disabled={busy}>Guardar datos bancarios</button></form>:Object.keys(c.bank).length?<dl>{Object.entries(bankFields).map(([k,l])=><div key={k}><dt>{l}</dt><dd>{c.bank[k]}</dd></div>)}</dl>:<p className="tip">Pendientes. Solicita a la DEA que los complete.</p>}</section>
 }
 function FinancePanel({c,busy,action}){
  const [data,setData]=useState({...c.data,installments:c.installments.length?c.installments:[blankPart()]});
@@ -400,7 +391,7 @@ function Detail({ctx,c,busy,error,back,reload,correct,action,upload}){
    correct={correct} action={action} bankInAction={bankInAction} selectedPayment={selectedPayment}
    selectPayment={id=>setPaymentChoice({id,version:c.version})}/>:<p className="tip">Este expediente no requiere una acción de tu perfil.</p>}</section>
  {c.can_upload_bank&&!bankInAction&&<BankDocument key={'signed-bank:'+c.version} c={c} busy={busy} upload={upload}/>}
- {c.bank!==null&&<BankPanel key={'bank:'+c.version} c={c} busy={busy} action={action}/>}</div></div></>
+ </div></div></>
 }
 function ConsultationResults({consultations,specialties}){
  return <section className="consultation-results" aria-label="Respuesta de las direcciones consultadas">
@@ -607,7 +598,8 @@ function Actions({ctx,c,busy,correct,action,bankInAction,selectedPayment,selectP
    required.includes(kind)&&!(files[kind]?.file||stored[kind]));
  const needsCorrection=c.stage==='boletas'&&c.payment_return_note&&!stageKinds.some(kind=>files[kind]?.file||
    stored[kind]?.created_at&&Date.parse(stored[kind].created_at)>=Date.parse(c.stage_since));
- const blocked=busy||missing||(byInstallment&&!installment)||needsCorrection||startsInFuture;
+ const bankForm=paying&&c.documents.find(doc=>doc.kind==='formulario_bancario');
+ const blocked=busy||missing||(paying&&!bankForm)||(byInstallment&&!installment)||needsCorrection||startsInFuture;
  if(c.stage==='elaboracion')return <Elaboration c={c} busy={busy} action={action}/>;
  if(c.stage==='intake')return <><p className="tip">{c.events.find(e=>e.destination==='intake')?.note||'Revisa las observaciones del historial.'}</p><button className="primary" onClick={correct}>Editar y reenviar</button></>;
 
@@ -636,7 +628,9 @@ function Actions({ctx,c,busy,correct,action,bankInAction,selectedPayment,selectP
      <small>{startsInFuture?`Podrás registrar el pago desde el ${start.split('-').reverse().join('/')}, cuando inicie el convenio.`:
        'Ingresa la fecha del comprobante. Debe ser igual o posterior al inicio del convenio.'}</small>
    </Field>
-   <Field label="Confirmo que verifiqué el formulario bancario firmado"><input type="checkbox" required checked={bankVerified} onChange={e=>setBankVerified(e.target.checked)}/></Field>
+   {bankForm?<><a href={'/api/documents/'+bankForm.id+'/'}>Descargar formulario bancario firmado (PDF)</a>
+     <Field label="Confirmo que verifiqué el formulario bancario firmado"><input type="checkbox" required checked={bankVerified} onChange={e=>setBankVerified(e.target.checked)}/></Field>
+   </>:<p className="tip">Falta el formulario bancario firmado. Solicita el PDF a la unidad requirente o a la DEA antes de registrar el pago.</p>}
  </>:<Field label="Acción"><select value={operation} onChange={e=>setOperation(e.target.value)}><option value="advance">{c.stage==='contraloria'?'Registrar aprobación':returning?'Dar visto bueno y avanzar':'Completar etapa'}</option>{observe&&<option value="observe_approval">Registrar observación de Contraloría</option>}{returning&&<option value="return">Devolver con observaciones</option>}{c.stage==='academica'&&<option value="consult">Solicitar aprobación a otra dirección</option>}</select></Field>}
  {operation==='consult'&&<Field label="Dirección consultada"><select required value={specialty} onChange={e=>setSpecialty(e.target.value)}><option value="">Selecciona</option>{Object.entries(ctx.specialties).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field>}
  {c.stage==='presupuesto'&&operation==='advance'&&<ApprovalQuestion value={exceeds} change={setExceeds}/>}

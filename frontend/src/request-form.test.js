@@ -5,7 +5,9 @@ const activity={category:COURSE,request_date:'2026-03-01',start:'2026-03-01',end
 test('hierarchy skips financing while course keeps it',()=>{
  assert.equal(stepsFor(HIERARCHY).includes('Financiamiento'),false);
  assert.equal(stepsFor(COURSE).includes('Financiamiento'),true);
- assert.equal(stepsFor(COURSE,true).includes('Datos bancarios'),false);
+ for(const category of [COURSE,HIERARCHY,'Otras actividades']){
+  assert.deepEqual(stepsFor(category).slice(-2),['Declaraciones','Documentos']);
+ }
 });
 test('calendar allows more than six months but rejects crossing years or retroactive start',()=>{
  assert.equal(sectionError('Actividad',activity),'');

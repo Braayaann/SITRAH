@@ -255,13 +255,15 @@ class WorkflowTest(TestCase):
         self.attach("comprobante",parts[0])
         self.do("pay",400,installment=parts[0],paid_on=timezone.localdate().isoformat(),bank_verified=True)
         self.login_as("secretaria_dea")
-        self.do("bank",bank=BANK)
         self.attach("formulario_bancario")
         bank_pdf=next(d["id"] for d in self.detail()["documents"] if d["kind"]=="formulario_bancario")
         self.login_as("academica")
         self.assertEqual(self.c.get(f"/api/documents/{bank_pdf}/").status_code,404)
         self.login_as("contabilidad")
-        self.assertEqual(self.detail()["bank"],BANK)
+        self.assertNotIn("bank",self.detail())
+        self.assertTrue(self.detail()["bank_form_present"])
+        self.assertEqual(self.c.get(f"/api/documents/{bank_pdf}/").status_code,200)
+        self.do("pay",400,installment=parts[0],paid_on=self.payload["start"],bank_verified=False)
         before_payment=self.detail()
         before_start=(date.fromisoformat(self.payload["start"])-timedelta(days=1)).isoformat()
         rejected=self.submit_documents("pay",{"comprobante":pdf()},installment=parts[0],
@@ -417,21 +419,42 @@ class WorkflowTest(TestCase):
         self.assertEqual(self.detail()["stage"],"decanato")
         self.assertEqual(self.detail()["approval_route"],"comptroller")
 
-    def test_bank_access_audit_and_february_intake(self):
-        r=self.create({**self.payload,"bank":BANK})
+    def test_bank_pdf_only_and_legacy_privacy(self):
+        rejected=self.create({**self.payload,"bank":BANK})
+        self.assertContains(rejected,"PDF",status_code=400)
+        self.assertFalse(Case.objects.exists())
+        files={kind:pdf() for kind in ("memo","identidad","cv","experticia","formulario_bancario")}
+        r=self.c.post("/api/cases/",{"data":json.dumps(self.payload),**files})
         self.assertEqual(r.status_code,201,r.content)
-        self.url=f"/api/cases/{r.json()['id']}/"
-        for role in ("requirente","academica","decanato","contabilidad","personas"):
+        case=Case.objects.get(pk=r.json()["id"])
+        self.assertEqual(case.bank,{})
+        self.url=f"/api/cases/{case.pk}/"
+        case.bank=BANK
+        case.save(update_fields=["bank"])
+        doc=case.documents.get(kind="formulario_bancario")
+        for role in ("requirente","secretaria_dea","direccion_dea","academica","decanato","contabilidad","personas"):
             self.login_as(role)
-            self.assertIsNone(self.detail()["bank"])
-            self.do("bank",403,bank=BANK)
-        self.login_as("direccion_dea")
-        self.assertEqual(self.detail()["bank"],BANK)
+            visible=role in ("requirente","secretaria_dea","direccion_dea")
+            detail=self.detail()
+            self.assertNotIn("bank",detail)
+            self.assertNotIn("can_edit_bank",detail)
+            self.assertNotIn(BANK["account_number"],json.dumps(detail))
+            self.assertEqual(detail["bank_form_present"],visible)
+            self.assertEqual(doc.pk in [d["id"] for d in detail["documents"]],visible)
+            self.assertEqual(self.c.get(f"/api/documents/{doc.pk}/").status_code,200 if visible else 404)
+        self.login_as("secretaria_dea")
+        self.do("bank",400,bank={**BANK,"account_number":"000789"})
         version=self.detail()["version"]
-        self.do("bank",bank={**BANK,"account_number":"000789"})
-        self.assertEqual(self.detail()["stage"],"documental")
-        self.do("bank",409,bank=BANK,version=version)
-        self.assertNotIn("000789",json.dumps(self.detail()["events"]))
+        self.login_as("direccion_dea")
+        self.attach("formulario_bancario")
+        stale=self.c.post(self.url+"documents/",{"version":version,"kind":"formulario_bancario","file":pdf()})
+        self.assertEqual(stale.status_code,409)
+        case.refresh_from_db()
+        self.assertEqual(case.bank,BANK)
+        self.assertEqual(case.stage,"documental")
+        self.assertEqual(case.documents.filter(kind="formulario_bancario").count(),2)
+
+    def test_february_intake(self):
         with patch("tramites.views.timezone.localdate",return_value=date(2026,2,15)):
             r=self.create()
             self.assertEqual(r.status_code,400)
@@ -476,7 +499,7 @@ class WorkflowTest(TestCase):
             self.login_as(role)
             detail=self.detail()
             self.assertEqual([q["specialty"] for q in detail["consultations"]],[role])
-            self.assertIsNone(detail["bank"])
+            self.assertNotIn("bank",detail)
             self.assertNotIn("identifier",detail["data"])
             self.do("reply",consultation=detail["consultations"][0]["id"],decision="approved")
             self.assertEqual(self.detail()["stage"],"academica")

@@ -20,8 +20,8 @@ Cuando una etapa pide documentos, selecciona cada PDF en su campo. El recuadro v
 
 ## Unidad requirente
 
-1. Abre **Nueva solicitud** y completa las secciones de identificación, prestador, actividad, financiamiento cuando corresponda, declaraciones, banco y documentos. Para docencia por jerarquía, Dirección DEA registra el cálculo interno.
-2. Adjunta memo, identificación, currículum y el **certificado de experticia obligatorio**. El PDF de título, grado, alumno regular o afín es **opcional**, cualquiera sea el tipo de certificado seleccionado. Si no tienes respaldo académico, selecciona **Sin respaldo académico**. Cada archivo debe ser PDF de hasta 8 MB. Puedes adjuntar el formulario bancario firmado ahora o durante la tramitación.
+1. Abre **Nueva solicitud** y completa las secciones de identificación, prestador, actividad, financiamiento cuando corresponda, declaraciones y documentos. Para docencia por jerarquía, Dirección DEA registra el cálculo interno.
+2. Adjunta memo, identificación, currículum y el **certificado de experticia obligatorio**. El PDF de título, grado, alumno regular o afín es **opcional**, cualquiera sea el tipo de certificado seleccionado. Si no tienes respaldo académico, selecciona **Sin respaldo académico**. Cada archivo debe ser PDF de hasta 8 MB. Los datos bancarios se entregan solo en el **Formulario bancario firmado**. Adjunta el PDF ahora o durante la tramitación, antes del pago.
 3. Envía a revisión. Guarda el folio y sigue el avance desde **Solicitudes**. Si te devuelven el expediente, lee el motivo, selecciona **Editar y reenviar** y corrige los antecedentes. Conserva los PDF que siguen vigentes.
 4. Cuando llegue la etapa de firma del prestador, descarga los documentos de elaboración y adjunta los firmados que correspondan. El aviso de aprobación te lleva al decreto y a la documentación del convenio.
 5. Para cada cuota en trámite, adjunta la boleta y su certificado. Usa el modelo intermedio en las cuotas previas y el modelo de cuota única o final en el último pago. En esa última cuota adjunta también el informe final de labores. Si Contabilidad devuelve un respaldo, revisa el motivo y sube el PDF corregido.
@@ -40,7 +40,7 @@ Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o de
 
 ## Contabilidad
 
-Verifica los documentos de la cuota en trámite y el decreto del expediente. Si un archivo requiere corrección, devuelve con motivo. Tras el visto bueno, adjunta el comprobante de esa cuota y registra la fecha de pago tras cotejar el formulario bancario firmado. El sistema abre la siguiente cuota al registrar el pago. En **Solicitudes** se muestra cuántas cuotas se han pagado. Al registrar la última, el expediente pasa a **Finalizado**.
+Verifica los documentos de la cuota en trámite y el decreto del expediente. Si un archivo requiere corrección, devuelve con motivo. Tras el visto bueno, usa **Descargar formulario bancario firmado (PDF)** para revisar la versión más reciente. Si falta, pídelo a la unidad o a la DEA. Confirma la verificación, adjunta el comprobante y registra la fecha del pago. El sistema abre la siguiente cuota al registrar el pago. En **Solicitudes** se muestra cuántas cuotas se han pagado. Al registrar la última, el expediente pasa a **Finalizado**.
 
 ## Gestión de usuarios en Dirección DEA
 

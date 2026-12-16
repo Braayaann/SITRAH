@@ -76,6 +76,7 @@ class Case(models.Model):
     stage = models.CharField(max_length=30, default="documental")
     returned_from = models.CharField(max_length=30, blank=True)
     review_queue = models.JSONField(default=list, blank=True)
+    # Legacy only. Current bank details are supplied exclusively as a signed PDF.
     bank = models.JSONField(default=dict, blank=True)
     analyst = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="assigned_cases")
     version = models.PositiveIntegerField(default=1)

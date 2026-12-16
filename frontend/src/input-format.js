@@ -43,6 +43,4 @@ export const PLACEHOLDERS={
  public_period:'Ej.: del 01/03/2027 al 31/12/2027',
  remarks:'Agrega otros antecedentes relevantes, si corresponde.',
  summer_reason:'Explica por qué las labores deben realizarse en enero o febrero.',
- bank_name:'Ej.: BancoEstado',account_number:'Ingresa el número de cuenta sin puntos ni guion',
- holder:'Nombre completo del titular de la cuenta',
 };
