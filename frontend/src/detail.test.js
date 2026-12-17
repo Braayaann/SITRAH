@@ -460,6 +460,24 @@ test('request list displays partial payments and the final state', async t=>{
   assert.match(complete.textContent,/Finalizado.*6 de 6 cuotas pagadas/);
 });
 
+test('Extension points to Decanato and the dean sees a pending approval before elaboration',async t=>{
+  const render=await detailHarness(t);
+  const ctx={user:{role:'extension'},specialties:{extension:'Extensión'},
+    roles:{academica:'Dirección Académica',decanato:'Decanato',personas:'Gestión de Personas'},
+    stages:[['academica','Dirección Académica','academica'],['decanato','Decanato','decanato'],
+      ['elaboracion','Elaboración del convenio','personas']]};
+  const c={id:10,number:'CH-10',version:1,stage:'academica',pending:true,
+    data:{},events:[],installments:[],documents:[],consultations:[{id:1,specialty:'extension',decision:'pending'}]};
+  await render(ctx,c);
+  assert.match(document.querySelector('.action-panel').textContent,/Extensión envía el expediente a Decanato/);
+  await render({...ctx,user:{role:'decanato'}},{...c,stage:'decanato',version:2,
+    consultations:[{...c.consultations[0],decision:'approved'}]});
+  assert.match(document.querySelector('.case-progress-steps .current').textContent,/Decanato/);
+  assert.equal(document.querySelector('.skipped'),null);
+  assert.match(document.querySelector('.action-panel').textContent,/Devolver con observaciones/);
+  assert.doesNotMatch(document.body.textContent,/Asignar expediente/);
+});
+
 test('Personas can assign or reassign an analyst',async t=>{
   const render=await detailHarness(t);
   const ctx={user:{role:'personas'},specialties:{},roles:{personas:'Gestión de Personas'},
@@ -470,6 +488,7 @@ test('Personas can assign or reassign an analyst',async t=>{
   const calls=[];
   await render(ctx,c,false,x=>calls.push(x));
   assert.match(document.querySelector('.skipped').textContent,/Decanato.*No aplica/);
+  assert.match(document.body.textContent,/siguió el flujo anterior/);
   assert.match(document.querySelector('.case-progress-summary').textContent,/2 de 3/);
   assert.doesNotMatch(document.body.textContent,/Tomar expediente/);
   assert.equal(document.querySelectorAll('input[type=file]').length,0);

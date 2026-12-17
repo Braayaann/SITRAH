@@ -268,6 +268,7 @@ def detail(request,pk):
     if may_act and c.stage=="pago" and c.payload.get("start"):
         earliest,today=payment_dates(read_date(c.payload["start"],"inicio del convenio"))
         payment_window={"min":earliest,"max":today}
+    # Los expedientes tramitados con la ruta anterior conservan su recorrido real.
     skipped_dean=False
     if c.stage=="closed" or INDEX[c.stage]>=INDEX["elaboracion"]:
         last_entry=c.events.filter(destination="elaboracion").exclude(origin="elaboracion").order_by("-id").first()
@@ -522,12 +523,12 @@ def apply_action(request,pk,failed_uploads):
         # consultas pendientes o ignorar observaciones si se consulta a varias áreas.
         current=c.consultations.filter(created_at__gte=c.stage_since).exclude(decision="cancelled").order_by("id")
         latest={area:result for area,result in current.values_list("specialty","decision")}
-        direct=latest.get("extension")=="approved" and set(latest.values())=={"approved"}
-        if direct:
+        send_to_dean=latest.get("extension")=="approved" and set(latest.values())=={"approved"}
+        if send_to_dean:
             c.review_queue=[]
         record(c,request.user,"Respuesta de "+SPECIALTIES[p.role],
                ("Visto bueno. " if decision=="approved" else "Con observaciones. ")+note,
-               "elaboracion" if direct else None)
+               "decanato" if send_to_dean else None)
     elif operation=="observe_approval":
         if c.stage!="contraloria" or not note:
             raise Invalid("Registra el motivo de la observación en la etapa de aprobación.")

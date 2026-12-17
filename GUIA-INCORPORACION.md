@@ -20,7 +20,7 @@ Cada área da su propio visto bueno en la etapa que le corresponde. El sistema h
 | 2 | Revisión documental | **Secretaría DEA** verifica que los antecedentes estén completos; visa o devuelve con un motivo. |
 | 3 | Disponibilidad presupuestaria | **Dirección DEA** valida financiamiento y centro de costo. En docencia por jerarquía registra primero el cálculo interno y las cuotas. |
 | 4 | Dirección Académica | **Académica** revisa la pertinencia y visa o devuelve. Puede pedir una consulta opcional dentro de esta misma etapa. |
-| 5 | Decanato | Salvo en el envío directo de Extensión, **Decanato** registra su propia autorización o devuelve con observaciones. |
+| 5 | Decanato | **Decanato** registra su propia autorización o devuelve con observaciones. |
 | 6 | Elaboración | **Gestión de Personas** asigna o reasigna a un integrante activo del equipo. El analista asignado registra el número y adjunta el convenio y las declaraciones juradas. |
 | 7 | Firma del prestador | La **unidad requirente** coordina la firma y devuelve el convenio y las declaraciones firmadas, en PDF. |
 | 8 | En proceso de firma de autoridad | **Gestión de Personas** confirma la firma por el canal institucional sin adjuntar otro PDF. |
@@ -35,7 +35,7 @@ Cada área da su propio visto bueno en la etapa que le corresponde. El sistema h
 
 Académica puede visar sin consultar. Si necesita una revisión adicional, solicita un visto bueno a **Extensión, Pregrado o Postgrado** desde el expediente. Puede consultar a más de una dirección. Cada una responde en el sistema y su respuesta queda registrada. Mientras haya respuestas pendientes, el expediente sigue en Académica.
 
-El visto bueno de Extensión envía el expediente directamente a Gestión de Personas, sin otra visación de Académica ni de Decanato. Si se consulta a varias direcciones, el envío directo requiere que todas las respuestas vigentes sean favorables. Las observaciones quedan en Académica para su resolución. Si solo se consulta a Pregrado o Postgrado, la decisión vuelve a Académica y luego sigue a Decanato.
+El visto bueno de Extensión envía el expediente a Decanato sin otra visación de Dirección Académica. Si hay varias consultas, se espera a que todas las respuestas vigentes sean favorables. Decanato puede devolver con motivo o aprobar para enviar a Gestión de Personas. Las observaciones quedan en Académica para su resolución. Si solo se consulta a Pregrado o Postgrado, la decisión vuelve a Académica y luego sigue a Decanato.
 
 ### Qué pasa si se devuelve una solicitud
 

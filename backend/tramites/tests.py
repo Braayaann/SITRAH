@@ -521,7 +521,7 @@ class WorkflowTest(TestCase):
         self.login_as("direccion_dea")
         return case
 
-    def test_extension_only_routes_directly_and_other_consultations_return(self):
+    def test_extension_routes_to_dean_and_other_consultations_return_to_academica(self):
         for area in ("extension","pregrado","postgrado"):
             case=self.budget_case()
             self.do("advance")
@@ -530,15 +530,40 @@ class WorkflowTest(TestCase):
             self.login_as(area)
             self.do("reply",consultation=case.consultations.get().pk,decision="approved")
             case.refresh_from_db()
-            self.assertEqual(case.stage,"elaboracion" if area=="extension" else "academica")
+            self.assertEqual(case.stage,"decanato" if area=="extension" else "academica")
             self.assertEqual(case.events.latest("id").destination,case.stage)
-            self.login_as("personas")
-            self.assertEqual(self.detail()["pending"],area=="extension")
-            self.assertEqual(self.detail()["skipped_dean"],area=="extension")
-            if area!="extension":
-                self.login_as("academica")
+            self.login_as("academica")
+            if area=="extension":
+                self.do("advance",403)
+            else:
                 self.do("advance")
-                self.assertEqual(self.detail()["stage"],"decanato")
+            self.assertEqual(self.detail()["stage"],"decanato")
+            self.login_as("personas")
+            self.assertFalse(self.detail()["pending"])
+            self.assertFalse(self.detail()["can_assign"])
+            self.do("assign",403,analyst_id=get_user_model().objects.get(username="personas").pk)
+            self.login_as("decanato")
+            self.assertTrue(self.detail()["pending"])
+            self.do("advance")
+            self.login_as("personas")
+            detail=self.detail()
+            self.assertEqual(detail["stage"],"elaboracion")
+            self.assertTrue(detail["can_assign"])
+            self.assertFalse(detail["skipped_dean"])
+            self.assertEqual(detail["events"][0]["origin"],"decanato")
+
+    def test_dean_can_return_after_extension_approval(self):
+        case=self.budget_case()
+        self.do("advance")
+        self.login_as("academica")
+        self.do("consult",specialty="extension",note="Revisar la actividad.")
+        self.login_as("extension")
+        self.do("reply",consultation=case.consultations.get().pk,decision="approved")
+        self.login_as("decanato")
+        self.do("return",note="Corregir la glosa.")
+        self.login_as("requirente")
+        self.assertEqual(self.detail()["stage"],"intake")
+        self.assertEqual(self.detail()["returned_from"],"decanato")
 
     def test_extension_does_not_override_another_observation(self):
         case=self.budget_case()
@@ -627,7 +652,7 @@ class WorkflowTest(TestCase):
             self.assertNotIn("bank",detail)
             self.assertNotIn("identifier",detail["data"])
             self.do("reply",consultation=detail["consultations"][0]["id"],decision="approved")
-            self.assertEqual(self.detail()["stage"],"elaboracion" if role=="postgrado" else "academica")
+            self.assertEqual(self.detail()["stage"],"decanato" if role=="postgrado" else "academica")
         self.login_as("academica")
         self.do("advance",403)
 

@@ -33,7 +33,7 @@ Abre tu bandeja, revisa la información y los respaldos y da el visto bueno o de
 
 ### Consultas de Dirección Académica
 
-Académica puede visar y enviar al Decanato o consultar a una o varias direcciones. El visto bueno de Extensión envía el expediente directamente a Gestión de Personas, sin otra visación de Académica ni de Decanato. Si se consulta a varias direcciones, el envío directo requiere que todas las respuestas vigentes sean favorables. Las observaciones quedan en Académica para su resolución. Si solo se consulta a Pregrado o Postgrado, la decisión vuelve a Académica y luego sigue a Decanato. La pestaña **Consultas** conserva las respuestas.
+Académica puede visar y enviar al Decanato o consultar a una o varias direcciones. El visto bueno de Extensión envía el expediente a Decanato sin otra visación de Dirección Académica. Si hay varias consultas, se espera a que todas las respuestas vigentes sean favorables. Decanato puede devolver con motivo o aprobar para enviar a Gestión de Personas. Las observaciones quedan en Académica para su resolución. Si solo se consulta a Pregrado o Postgrado, la decisión vuelve a Académica y luego sigue a Decanato. La pestaña **Consultas** conserva las respuestas.
 
 ## Gestión de Personas
 
