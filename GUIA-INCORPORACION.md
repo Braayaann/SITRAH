@@ -20,14 +20,14 @@ Cada área da su propio visto bueno en la etapa que le corresponde. El sistema h
 | 2 | Revisión documental | **Secretaría DEA** verifica que los antecedentes estén completos; visa o devuelve con un motivo. |
 | 3 | Disponibilidad presupuestaria | **Dirección DEA** valida financiamiento y centro de costo. En docencia por jerarquía registra primero el cálculo interno y las cuotas. |
 | 4 | Dirección Académica | **Académica** revisa la pertinencia y visa o devuelve. Puede pedir una consulta opcional dentro de esta misma etapa. |
-| 5 | Decanato | **Decanato** registra su propia autorización o devuelve con observaciones. |
-| 6 | Elaboración | **Gestión de Personas** puede tomar el expediente, descargar los antecedentes juntos y elaborar el convenio en el sistema universitario. Registra el número de convenio y adjunta el PDF con las declaraciones juradas. |
+| 5 | Decanato | Salvo en el envío directo de Extensión, **Decanato** registra su propia autorización o devuelve con observaciones. |
+| 6 | Elaboración | **Gestión de Personas** asigna o reasigna a un integrante activo del equipo. El analista asignado registra el número y adjunta el convenio y las declaraciones juradas. |
 | 7 | Firma del prestador | La **unidad requirente** coordina la firma y devuelve el convenio y las declaraciones firmadas, en PDF. |
-| 8 | Firma de autoridad | **Gestión de Personas** registra la firma de la autoridad y adjunta su respaldo. |
+| 8 | En proceso de firma de autoridad | **Gestión de Personas** confirma la firma por el canal institucional sin adjuntar otro PDF. |
 | 9 | Contraloría | El trámite ocurre fuera de SITRAH. **Gestión de Personas** registra el resultado y adjunta el decreto con su número. |
 | 10 | Boleta e informe | La **unidad requirente** adjunta la boleta y el informe de prestación por cuota. La boleta debe identificar el decreto. |
 | 11 | Revisión contable | **Contabilidad** verifica los respaldos y puede pedir que la unidad corrija un documento. |
-| 12 | Pago y cierre | **Contabilidad** verifica el PDF bancario firmado vigente, adjunta el comprobante y registra la fecha del pago por cuota. El expediente se cierra cuando se registran todas las cuotas. |
+| 12 | Pago y cierre | Contabilidad registra únicamente la fecha efectiva de pago. Se admite desde dos meses calendario atrás hasta hoy, sin anticiparse al inicio del convenio. Si el día no existe en el mes de origen, se usa su último día. El formulario bancario firmado debe constar en el expediente. Se cierra al pagar la última cuota. |
 
 **Número de solicitud, número de convenio y número de decreto son distintos.** El primero identifica el expediente en SITRAH; el segundo identifica el convenio elaborado en el sistema universitario; el tercero corresponde al decreto y se usa en la boleta.
 
@@ -35,7 +35,7 @@ Cada área da su propio visto bueno en la etapa que le corresponde. El sistema h
 
 Académica puede visar sin consultar. Si necesita una revisión adicional, solicita un visto bueno a **Extensión, Pregrado o Postgrado** desde el expediente. Puede consultar a más de una dirección. Cada una responde en el sistema y su respuesta queda registrada. Mientras haya respuestas pendientes, el expediente sigue en Académica.
 
-**La respuesta de una dirección consultada no envía el expediente a Decanato.** Académica revisa el resultado, resuelve las observaciones o devuelve si hace falta, y da su propio visto bueno. Decanato luego hace su revisión por separado.
+El visto bueno de Extensión envía el expediente directamente a Gestión de Personas, sin otra visación de Académica ni de Decanato. Si se consulta a varias direcciones, el envío directo requiere que todas las respuestas vigentes sean favorables. Las observaciones quedan en Académica para su resolución. Si solo se consulta a Pregrado o Postgrado, la decisión vuelve a Académica y luego sigue a Decanato.
 
 ### Qué pasa si se devuelve una solicitud
 
@@ -77,7 +77,7 @@ Abre [http://localhost:8080](http://localhost:8080). En el modo de demostración
 | `academica` | Consultar a otra dirección, revisar la respuesta y dar el visto bueno académico. |
 | `extension`, `pregrado`, `postgrado` | Responder una consulta que les fue asignada. |
 | `decanato` | Dar el visto bueno de Decanato. |
-| `personas` | Tomar expediente, descargar el ZIP de antecedentes, registrar el convenio, firmas y decreto. |
+| `personas` | Asignar o reasignar expediente, descargar el ZIP de antecedentes, registrar el convenio, firmas y decreto. |
 | `contabilidad` | Verificar boletas, informes y cuenta bancaria; registrar los pagos. |
 
 **Demostración recomendada:** crea una solicitud de docencia por jerarquía con 20 horas lectivas y 5 no lectivas, RUT de prueba `12.345.678-5`, fechas de agosto a noviembre del mismo año y PDF ficticios. Como Secretaría DEA, visa los antecedentes. Como Dirección DEA, comprueba que no puedes visar hasta cargar el cálculo; puedes usar un bruto ficticio de $310.000 y dos cuotas de $160.000 y $150.000. Como Académica, consulta a Pregrado; responde con `pregrado` y vuelve a `academica` para comprobar que todavía debe visar antes de que Decanato la reciba. Para continuar hasta el cierre, usa el orden y los documentos de la tabla de etapas.

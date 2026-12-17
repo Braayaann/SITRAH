@@ -16,7 +16,7 @@ from django.http import FileResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
 from .flow import STAGES, SPECIALTIES, ROLES, REVIEW, STAGE_DOCS, INITIAL_DOCS
-from .release_workflow import approval_route, next_folio, payment_documents
+from .release_workflow import approval_route, next_folio, payment_dates, payment_documents
 from .models import Case, Consultation, Document, Event, Installment, Profile, Unit
 from .validation import Invalid, string, read_date, validate_payload, intake_files, check_file, validate_finance, TEACHING, TEACHING_HOURS
 
@@ -180,11 +180,24 @@ def required_advance_documents(c, part=None):
         return {kind:label for kind,label in required.items() if kind in kinds}
     return required
 
+def active_analysts():
+    return get_user_model().objects.filter(is_active=True, profile__role="personas")
+
+
+def analyst_name(user):
+    return user.get_full_name() or user.username
+
+
 def summary(c,p):
+    pending=can_act(c,p)
+    if pending and c.stage=="elaboracion" and c.analyst_id and c.analyst_id!=p.user_id:
+        # Si el responsable pierde su perfil o se desactiva, el equipo debe poder reasignar.
+        pending=not (c.analyst.is_active and getattr(getattr(c.analyst,"profile",None),"role",None)=="personas")
     return {"id":c.pk,"number":c.number,"unit":c.unit.name,"provider":c.payload["provider"],"category":c.payload["category"],
+        "analyst":analyst_name(c.analyst) if c.analyst_id and p.role=="personas" else None,
         "amount":c.payload["amount"],"stage":c.stage,"stage_since":c.stage_since,"returned_from":c.returned_from,
         "closed_at":c.closed_at,"cancelled_at":c.cancelled_at,"status":c.status,
-        "approval_route":c.approval_route,"approval_observed":c.approval_observed,"approved_at":c.approved_at,"agreement":c.agreement,"decree":c.decree,"pending":can_act(c,p)}
+        "approval_route":c.approval_route,"approval_observed":c.approval_observed,"approved_at":c.approved_at,"agreement":c.agreement,"decree":c.decree,"pending":pending}
 
 def record(c,user,action,note="",dest=None):
     Event.objects.create(case=c,actor=user,actor_name=user.get_full_name() or user.username,action=action,note=note,origin=c.stage,destination=dest or c.stage)
@@ -200,7 +213,7 @@ def add_file(c,user,kind,f,part=None):
 def cases(request):
     p=profile(request)
     if request.method=="GET":
-        visible=scope(p,request.user).select_related("unit").order_by("-created_at")
+        visible=scope(p,request.user).select_related("unit","analyst__profile").order_by("-created_at")
         if p.role in SPECIALTIES:
             return JsonResponse({"cases":[summary(c,p) for c in visible]})
         visible=visible.annotate(
@@ -250,8 +263,23 @@ def detail(request,pk):
     stage_documents=STAGE_DOCS.get(c.stage,{})
     route=c.approval_route
     last_transition=c.events.exclude(origin=F("destination")).order_by("-id").first() if c.stage=="boletas" else None
+    assigning=may_act and c.stage=="elaboracion" and p.role=="personas"
+    payment_window=None
+    if may_act and c.stage=="pago" and c.payload.get("start"):
+        earliest,today=payment_dates(read_date(c.payload["start"],"inicio del convenio"))
+        payment_window={"min":earliest,"max":today}
+    skipped_dean=False
+    if c.stage=="closed" or INDEX[c.stage]>=INDEX["elaboracion"]:
+        last_entry=c.events.filter(destination="elaboracion").exclude(origin="elaboracion").order_by("-id").first()
+        skipped_dean=bool(last_entry and last_entry.origin=="academica")
     out=summary(c,p)|{"data":payload,"version":c.version,"review_queue":c.review_queue,
-        "analyst":(c.analyst.get_full_name() or c.analyst.username) if c.analyst_id and not special else None,
+        "analyst":analyst_name(c.analyst) if c.analyst_id and not special else None,
+        "can_assign":assigning,
+        "analyst_id":c.analyst_id if assigning else None,
+        "analysts":[{"id":u.pk,"name":analyst_name(u),"email":u.email} for u in
+                    active_analysts().order_by("first_name","last_name","username")] if assigning else [],
+        "can_elaborate":assigning and c.analyst_id==request.user.pk,
+        "payment_window":payment_window,"skipped_dean":skipped_dean,
         "can_upload_bank":can_upload_bank(c,p),"bank_form_present":docs.filter(kind=BANK_FORM).exists(),
         "can_cancel":p.role=="personas" and not (c.cancelled_at or c.closed_at) and not c.installments.filter(paid_on__isnull=False).exists(),
         "can_recover":p.role=="personas" and bool(c.cancelled_at),
@@ -337,10 +365,15 @@ def advance_stage(c,user,event,note):
     record(c,user,event,note,destination)
 
 
+def require_analyst(c,user):
+    if not c.analyst_id:
+        raise Invalid("Asigna el expediente antes de elaborar el convenio.",409)
+    if c.analyst_id!=user.pk:
+        raise Invalid("Solo el analista asignado puede elaborar el convenio.",403)
+
+
 def finish_elaboration(c,user,agreement,note):
     c.agreement=agreement
-    if not c.analyst_id:
-        c.analyst=user
     advance_stage(c,user,"Etapa completada",note)
 
 
@@ -375,6 +408,7 @@ def elaborate(request,pk):
             require_current(request,c,data)
             if c.stage!="elaboracion":
                 raise Invalid("El expediente ya no está en elaboración.",409)
+            require_analyst(c,request.user)
             agreement=string(data,"agreement","número de convenio",80)
             note=string(data,"note","observación",2000,False)
             required=STAGE_DOCS["elaboracion"]
@@ -404,8 +438,8 @@ def apply_action(request,pk,failed_uploads):
     multipart=request.content_type=="multipart/form-data"
     c,data,p=fetch(request,pk,lock=True),body(request,multipart=multipart),profile(request)
     operation = data.get("action")
-    if request.FILES and operation not in ("advance","pay"):
-        raise Invalid("Confirma el avance o el pago para guardar los PDF de la etapa.")
+    if request.FILES and operation!="advance":
+        raise Invalid("Esta acción no admite archivos adjuntos.")
     if operation=="classify_approval":
         if not can_classify_approval(c,p):
             raise Invalid("Solo Dirección DEA puede completar una clasificación pendiente antes de la aprobación.",403)
@@ -435,14 +469,23 @@ def apply_action(request,pk,failed_uploads):
         return JsonResponse({"id":c.pk,"version":c.version})
     require_current(request,c,data)
     note=string(data,"note","observación",2000,False)
-    if operation=="claim":
+    if operation=="assign":
         if c.stage!="elaboracion" or p.role!="personas":
-            raise Invalid("Solo Gestión de Personas puede tomar el expediente en elaboración.",403)
-        if c.analyst_id and c.analyst_id!=request.user.pk:
-            raise Invalid("El expediente ya tiene un analista asignado.",409)
-        if not c.analyst_id:
-            c.analyst=request.user
-            record(c,request.user,"Analista asignado")
+            raise Invalid("Solo Gestión de Personas puede asignar durante la elaboración.",403)
+        target=data.get("analyst_id")
+        if type(target) is not int or not 0<target<2**63:
+            raise Invalid("Selecciona un analista de Gestión de Personas.")
+        analyst=active_analysts().select_for_update().filter(pk=target).first()
+        if not analyst:
+            raise Invalid("Selecciona una cuenta activa de Gestión de Personas.")
+        if c.analyst_id==target:
+            raise Invalid("El expediente ya está asignado a esa persona.",409)
+        previous=c.analyst
+        c.analyst=analyst
+        change=analyst_name(analyst)+" ("+analyst.username+")"
+        if previous:
+            change=analyst_name(previous)+" ("+previous.username+") → "+change
+        record(c,request.user,"Analista reasignado" if previous else "Analista asignado",change)
     elif operation=="finance":
         if c.stage!="presupuesto" or c.payload["category"]!=TEACHING:
             raise Invalid("El cálculo docente corresponde a la revisión presupuestaria.",403)
@@ -475,7 +518,16 @@ def apply_action(request,pk,failed_uploads):
             raise Invalid("Consulta pendiente no encontrada.",404)
         q.decision,q.answer,q.answered_at,q.answered_by=decision,note,timezone.now(),request.user
         q.save()
-        record(c,request.user,"Respuesta de "+SPECIALTIES[p.role],("Visto bueno. " if decision=="approved" else "Con observaciones. ")+note)
+        # Solo la ronda actual cuenta. Esperar las demás respuestas evita abandonar
+        # consultas pendientes o ignorar observaciones si se consulta a varias áreas.
+        current=c.consultations.filter(created_at__gte=c.stage_since).exclude(decision="cancelled").order_by("id")
+        latest={area:result for area,result in current.values_list("specialty","decision")}
+        direct=latest.get("extension")=="approved" and set(latest.values())=={"approved"}
+        if direct:
+            c.review_queue=[]
+        record(c,request.user,"Respuesta de "+SPECIALTIES[p.role],
+               ("Visto bueno. " if decision=="approved" else "Con observaciones. ")+note,
+               "elaboracion" if direct else None)
     elif operation=="observe_approval":
         if c.stage!="contraloria" or not note:
             raise Invalid("Registra el motivo de la observación en la etapa de aprobación.")
@@ -498,20 +550,20 @@ def apply_action(request,pk,failed_uploads):
     elif operation=="pay":
         if c.stage!="pago":
             raise Invalid("El expediente no está en pago.")
-        if not c.documents.filter(kind=BANK_FORM).exists() or data.get("bank_verified") is not True:
-            raise Invalid("Se requiere el formulario bancario firmado en PDF y su verificación antes de registrar el pago.")
+        if not c.documents.filter(kind=BANK_FORM).exists():
+            raise Invalid("Se requiere el formulario bancario firmado en PDF antes de registrar el pago.")
         part=c.installments.filter(pk=data.get("installment") if type(data.get("installment")) is int else None).first()
         if not part or part.paid_on or (not c.legacy_payment and part!=active_installment(c)):
             raise Invalid("Selecciona la cuota pendiente que corresponde al pago.")
         day=read_date(data.get("paid_on"),"pago")
-        if day<read_date(c.payload.get("start"),"inicio del convenio"):
-            raise Invalid("La fecha de pago no puede ser anterior al inicio del convenio.")
-        if day>timezone.localdate():
+        start=read_date(c.payload.get("start"),"inicio del convenio")
+        earliest,today=payment_dates(start)
+        if day>today:
             raise Invalid("La fecha de pago no puede ser futura.")
-        if request.FILES:
-            save_action_documents(c,request.user,request.FILES,STAGE_DOCS["pago"],failed_uploads,part)
-        if not c.documents.filter(installment=part,kind="comprobante").exists():
-            raise Invalid("La cuota debe estar pendiente y contar con comprobante.")
+        if day<start:
+            raise Invalid("La fecha de pago no puede ser anterior al inicio del convenio.")
+        if day<earliest:
+            raise Invalid(f"La fecha de pago debe estar dentro de los últimos dos meses, desde el {earliest:%d/%m/%Y}.")
         part.paid_on=day
         part.save(update_fields=["paid_on"])
         if not c.installments.filter(paid_on__isnull=True).exists():
@@ -521,6 +573,8 @@ def apply_action(request,pk,failed_uploads):
     elif operation=="advance":
         if p.role in SPECIALTIES or c.stage in ("intake","pago"):
             raise Invalid("No se puede avanzar con esta acción.",403)
+        if c.stage=="elaboracion":
+            require_analyst(c,request.user)
         if c.stage=="academica":
             if c.consultations.filter(decision="pending").exists():
                 raise Invalid("Espera las respuestas de las direcciones consultadas.",409)
@@ -588,18 +642,20 @@ def upload(request,pk):
             raise Invalid("El expediente cambió. Actualiza antes de continuar.",409)
     else:
         require_current(request,c,{"version":version})
+        if c.stage=="elaboracion":
+            require_analyst(c,request.user)
     stage_documents=STAGE_DOCS.get(c.stage,{}) | {BANK_FORM:"Formulario bancario firmado"}
     if kind not in stage_documents:
         raise Invalid("Este documento no corresponde a la etapa.")
     part=None
-    if kind!=BANK_FORM and c.stage in ("boletas","pago"):
+    if kind!=BANK_FORM and c.stage=="boletas":
         try:
             part=c.installments.get(pk=int(request.POST.get("installment","")),paid_on__isnull=True)
         except (ValueError,Installment.DoesNotExist):
             raise Invalid("Selecciona una cuota pendiente.")
-        if not (c.stage=="pago" and c.legacy_payment) and part!=active_installment(c):
+        if part!=active_installment(c):
             raise Invalid("Selecciona la cuota que se está tramitando.")
-        if c.stage=="boletas" and kind not in payment_documents(c,part):
+        if kind not in payment_documents(c,part):
             raise Invalid("El informe de labores corresponde a la última cuota.")
     f=request.FILES.get("file")
     if not f or len(request.FILES.getlist("file"))!=1:

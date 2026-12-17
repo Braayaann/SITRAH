@@ -1,4 +1,5 @@
 import re
+from calendar import monthrange
 
 from django.conf import settings
 from django.db.models import F
@@ -23,6 +24,16 @@ def approval_route(exceeds_20_utm):
     if type(exceeds_20_utm) is not bool:
         raise Invalid("Dirección DEA debe indicar si el monto bruto total es mayor a 20 UTM.", 409)
     return "comptroller" if exceeds_20_utm else "internal"
+
+
+def payment_dates(start):
+    """Ventana inclusiva en hora de Santiago, limitada por el inicio de la prestación."""
+    today = timezone.localdate()
+    year, month_index = divmod(today.year * 12 + today.month - 1 - 2, 12)
+    month = month_index + 1
+    day = min(today.day, monthrange(year, month)[1])
+    cutoff = today.replace(year=year, month=month, day=day)
+    return max(start, cutoff), today
 
 
 def payment_documents(case, installment):

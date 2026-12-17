@@ -84,7 +84,7 @@ test('budget requires a yes/no classification and submits real booleans', async 
 
 test('DEA can classify an existing case without advancing its current stage', async t => {
   const renderDetail=await detailHarness(t);
-  const ctx={user:{role:'direccion_dea'},specialties:{},roles:{personas:'Gestión de Personas'},stages:[['firma_autoridad','Firma de autoridad','personas']]};
+  const ctx={user:{role:'direccion_dea'},specialties:{},roles:{personas:'Gestión de Personas'},stages:[['firma_autoridad','En proceso de firma de autoridad','personas']]};
   const c={id:1,number:'PRUEBA-ANTERIOR',unit:'Unidad',provider:'Ficticio',stage:'firma_autoridad',version:1,
     pending:false,can_classify_approval:true,data:{},installments:[],documents:[],events:[],consultations:[]};
   const calls=[];
@@ -160,7 +160,7 @@ test('elaboration removes a prepared PDF immediately and sends the final selecti
   };
   const c = {
     id: 7, number: 'CH/0001/2026', provider: 'Persona ficticia', unit: 'Unidad ficticia',
-    stage: 'elaboracion', version: 1, pending: true,
+    stage: 'elaboracion', version: 1, pending: true, can_elaborate:true, analyst:'Analista actual',
     data: {}, consultations: [], installments: [], documents: [], events: [],
     valid_stage_document_kinds: ['convenio', 'declaracion_simple'],
   };
@@ -349,14 +349,14 @@ test('stage PDF fields show every document and submit the selected files with th
   assert.equal(sent[1].get('file').name,'banco-nuevo.pdf');
 });
 
-test('payment shows the installment number and enforces the agreement start date', async t => {
+test('payment only submits date and installment within the server window', async t => {
   const render=await detailHarness(t);
   const ctx={user:{role:'contabilidad'},roles:{contabilidad:'Contabilidad'},specialties:{},
     stages:[['pago','Pago y cierre','contabilidad']]};
   const installments=[{id:3,month:'2027-10',amount:90000},{id:4,month:'2027-11',amount:105000},
     {id:5,month:'2027-12',amount:125000}];
   const c={id:12,number:'SIT-DEMO',provider:'Ejemplo',unit:'Unidad',stage:'pago',
-    version:1,pending:true,data:{start:'2024-10-01'},consultations:[],
+    version:1,pending:true,data:{start:'2024-10-01'},payment_window:{min:'2026-10-17',max:'2026-12-17'},consultations:[],
     installments,active_installment:3,documents:[],events:[]};
   const current=()=>document.querySelector('.case-action-installment dd').textContent;
   const dateInput=()=>document.querySelector('input[type=date]');
@@ -365,21 +365,34 @@ test('payment shows the installment number and enforces the agreement start date
   assert.equal(document.querySelector('.action-form button.primary').disabled,true);
   assert.equal(document.querySelector('.action-form input[type=checkbox]'),null);
   c.documents=[{kind:'formulario_bancario',id:8},{kind:'formulario_bancario',id:7}];
-  await render(ctx,{...c,version:2});
+  const calls=[];
+  await render(ctx,{...c,version:2},false,data=>calls.push(data));
   assert.equal(document.querySelector('.action-form a').getAttribute('href'),'/api/documents/8/');
-  assert.ok(document.querySelector('.action-form input[type=checkbox]').required);
+  assert.equal(document.querySelector('.action-form input[type=checkbox],.action-form input[type=file],.action-form textarea'),null);
   assert.equal(current(),'Cuota 1 de 3 · Octubre 2027');
-  assert.equal(dateInput().min,'2024-10-01');
-  dateInput().value='2024-09-30';
+  assert.equal(dateInput().min,'2026-10-17');
+  assert.equal(dateInput().max,'2026-12-17');
+  assert.equal(dateInput().value,'2026-12-17');
+  await act(async()=>dateInput().form.requestSubmit());
+  assert.deepEqual(calls,[{action:'pay',installment:3,paid_on:'2026-12-17'}]);
+  dateInput().value='2026-10-16';
   assert.equal(dateInput().validity.rangeUnderflow,true);
-  dateInput().value='2024-10-01';
+  dateInput().value='2026-12-18';
+  assert.equal(dateInput().validity.rangeOverflow,true);
+  const setDate=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;
+  await act(async()=>{
+    setDate.call(dateInput(),'2026-10-17');
+    dateInput().dispatchEvent(new window.Event('input',{bubbles:true}));
+  });
   assert.equal(dateInput().checkValidity(),true);
+  await act(async()=>dateInput().form.requestSubmit());
+  assert.deepEqual(calls.at(-1),{action:'pay',installment:3,paid_on:'2026-10-17'});
 
   await render(ctx,{...c,version:2,active_installment:4,
     installments:[{...installments[0],paid_on:'2024-10-01'},...installments.slice(1)]});
   assert.equal(current(),'Cuota 2 de 3 · Noviembre 2027');
 
-  await render(ctx,{...c,version:3,data:{start:'2099-10-01'}});
+  await render(ctx,{...c,version:3,data:{start:'2099-10-01'},payment_window:{min:'2099-10-01',max:'2026-12-17'}});
   assert.equal(dateInput().value,'');
   assert.equal(dateInput().disabled,true);
   assert.match(dateInput().closest('label').textContent,/desde el 01\/10\/2099/);
@@ -445,4 +458,42 @@ test('request list displays partial payments and the final state', async t=>{
   const [partial,complete]=document.querySelectorAll('tbody tr');
   assert.match(partial.textContent,/1 de 6 cuotas pagadas/);
   assert.match(complete.textContent,/Finalizado.*6 de 6 cuotas pagadas/);
+});
+
+test('Personas can assign or reassign an analyst',async t=>{
+  const render=await detailHarness(t);
+  const ctx={user:{role:'personas'},specialties:{},roles:{personas:'Gestión de Personas'},
+    stages:[['presupuesto','Presupuesto','direccion_dea'],['academica','Dirección Académica','academica'],
+      ['decanato','Decanato','decanato'],['elaboracion','Elaboración del convenio','personas']]};
+  const c={id:1,number:'CH-1',stage:'elaboracion',pending:true,version:1,skipped_dean:true,can_assign:true,
+    data:{},events:[],installments:[],consultations:[],documents:[],analysts:[{id:1,name:'Ana'},{id:2,name:'Juan'}]};
+  const calls=[];
+  await render(ctx,c,false,x=>calls.push(x));
+  assert.match(document.querySelector('.skipped').textContent,/Decanato.*No aplica/);
+  assert.match(document.querySelector('.case-progress-summary').textContent,/2 de 3/);
+  assert.doesNotMatch(document.body.textContent,/Tomar expediente/);
+  assert.equal(document.querySelectorAll('input[type=file]').length,0);
+  const select=document.querySelector('.action-panel select');
+  assert.equal(select.value,'');
+  await act(async()=>{select.value='2';select.dispatchEvent(new window.Event('change',{bubbles:true}))});
+  await act(async()=>{select.form.requestSubmit()});
+  assert.deepEqual(calls,[{action:'assign',analyst_id:2}]);
+  await render(ctx,{...c,analyst:'Juan',analyst_id:2,version:2,pending:false,can_elaborate:false});
+  assert.match(document.body.textContent,/Reasignar expediente/);
+  assert.equal(document.querySelector('option[value="2"]'),null);
+  await render(ctx,{...c,analyst:'Ana',analyst_id:1,version:3,can_elaborate:true});
+  assert.equal(document.querySelectorAll('input[type=file]').length,3);
+});
+
+test('authority signature is confirmed without a PDF',async t=>{
+  const render=await detailHarness(t);
+  const ctx={user:{role:'personas'},specialties:{},roles:{personas:'Gestión de Personas'},
+    stages:[['firma_autoridad','En proceso de firma de autoridad','personas']]};
+  const calls=[];
+  await render(ctx,{id:1,number:'CH-1',stage:'firma_autoridad',pending:true,approval_route:'internal',
+    data:{},events:[],installments:[],consultations:[],documents:[],version:1},false,x=>calls.push(x));
+  assert.match(document.querySelector('.case-progress-title').textContent,/En proceso de firma de autoridad/);
+  assert.equal(document.querySelector('input[type=file]'),null);
+  await act(async()=>document.querySelector('.action-form').requestSubmit());
+  assert.equal(calls[0].action,'advance');
 });

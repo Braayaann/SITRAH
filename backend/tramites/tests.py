@@ -136,6 +136,7 @@ class WorkflowTest(TestCase):
 
         self.assertEqual(submit().status_code,403)
         self.login_as("personas")
+        self.do("assign",analyst_id=get_user_model().objects.get(username="personas").pk)
         self.attach("convenio")
         files_before=set(media.rglob("*.pdf"))
         version=self.detail()["version"]
@@ -210,7 +211,7 @@ class WorkflowTest(TestCase):
         self.login_as("decanato")
         self.do("advance")
         self.login_as("personas")
-        self.do("claim")
+        self.do("assign",analyst_id=get_user_model().objects.get(username="personas").pk)
         self.assertEqual(self.detail()["analyst"],"personas")
         self.do("advance",400,agreement="C-01")
         self.attach("convenio")
@@ -228,8 +229,11 @@ class WorkflowTest(TestCase):
             "declaracion_consang_firmada":pdf()})
         self.assertEqual(result.status_code,200,result.content)
         self.login_as("personas")
-        result=self.submit_documents("advance",{"firma_autoridad":pdf()})
-        self.assertEqual(result.status_code,200,result.content)
+        self.assertEqual(self.detail()["required_stage_document_kinds"],[])
+        self.assertEqual(self.c.post(self.url+"documents/",{"version":self.detail()["version"],
+            "kind":"firma_autoridad","file":pdf()}).status_code,400)
+        self.assertEqual(self.submit_documents("advance",{"firma_autoridad":pdf()}).status_code,400)
+        self.do("advance")
         self.assertEqual(self.detail()["approval_route"],"internal")
         self.attach("decreto")
         self.do("advance",decree="D-01")
@@ -252,8 +256,7 @@ class WorkflowTest(TestCase):
         self.assertEqual(result.status_code,200,result.content)
         self.login_as("contabilidad")
         self.do("advance")
-        self.attach("comprobante",parts[0])
-        self.do("pay",400,installment=parts[0],paid_on=timezone.localdate().isoformat(),bank_verified=True)
+        self.do("pay",400,installment=parts[0],paid_on=timezone.localdate().isoformat())
         self.login_as("secretaria_dea")
         self.attach("formulario_bancario")
         bank_pdf=next(d["id"] for d in self.detail()["documents"] if d["kind"]=="formulario_bancario")
@@ -263,17 +266,21 @@ class WorkflowTest(TestCase):
         self.assertNotIn("bank",self.detail())
         self.assertTrue(self.detail()["bank_form_present"])
         self.assertEqual(self.c.get(f"/api/documents/{bank_pdf}/").status_code,200)
-        self.do("pay",400,installment=parts[0],paid_on=self.payload["start"],bank_verified=False)
+        self.assertEqual(self.detail()["required_stage_document_kinds"],[])
+        window=self.detail()["payment_window"]
         before_payment=self.detail()
-        before_start=(date.fromisoformat(self.payload["start"])-timedelta(days=1)).isoformat()
-        rejected=self.submit_documents("pay",{"comprobante":pdf()},installment=parts[0],
-            paid_on=before_start,bank_verified=True)
-        self.assertEqual(rejected.status_code,400,rejected.content)
-        self.assertContains(rejected,"La fecha de pago no puede ser anterior al inicio del convenio.",status_code=400)
+        self.assertEqual(self.submit_documents("pay",{"comprobante":pdf()},installment=parts[0],
+            paid_on=window["max"]).status_code,400)
+        self.assertEqual(self.c.post(self.url+"documents/",{"version":before_payment["version"],
+            "kind":"comprobante","file":pdf(),"installment":parts[0]}).status_code,400)
+        self.do("pay",400,installment=parts[0],paid_on="")
+        for value in (date.fromisoformat(window["min"])-timedelta(days=1),
+                      date.fromisoformat(window["max"])+timedelta(days=1)):
+            self.do("pay",400,installment=parts[0],paid_on=value.isoformat())
         after_rejection=self.detail()
         for field in ("stage","version","installments","documents","events"):
             self.assertEqual(after_rejection[field],before_payment[field])
-        self.do("pay",installment=parts[0],paid_on=self.payload["start"],bank_verified=True)
+        self.do("pay",installment=parts[0],paid_on=window["min"])
         self.assertEqual(self.detail()["stage"],"boletas")
         self.login_as("requirente")
         row=self.c.get("/api/cases/").json()["cases"][0]
@@ -286,15 +293,45 @@ class WorkflowTest(TestCase):
             for doc in self.detail()["documents"]))
         self.login_as("contabilidad")
         self.do("advance")
-        result=self.submit_documents("pay",{"comprobante":pdf()},installment=parts[1],
-            paid_on=timezone.localdate().isoformat(),bank_verified=True)
-        self.assertEqual(result.status_code,200,result.content)
+        self.do("pay",installment=parts[1],paid_on=window["max"])
+        self.assertFalse(any(d["kind"]=="comprobante" for d in self.detail()["documents"]))
         self.assertEqual(self.detail()["stage"],"closed")
         row=self.c.get("/api/cases/").json()["cases"][0]
         self.assertEqual((row["status"],row["paid_installment_count"]),("closed",2))
         self.assertEqual(self.detail()["agreement"],"C-01")
         self.assertEqual(self.detail()["decree"],"D-01")
         self.assertTrue(Event.objects.filter(action="Respuesta de Pregrado").exists())
+
+    def test_calendar_month_payment_window(self):
+        from .release_workflow import payment_dates
+        for today,expected in ((date(2026,12,17),date(2026,10,17)),
+                               (date(2027,1,31),date(2026,11,30)),
+                               (date(2028,4,30),date(2028,2,29)),
+                               (date(2027,4,30),date(2027,2,28))):
+            with self.subTest(today=today), patch("django.utils.timezone.localdate",return_value=today):
+                self.assertEqual(payment_dates(date(2025,1,1)),(expected,today))
+                self.assertEqual(payment_dates(today),(today,today))
+
+    def test_accounting_rejects_dates_before_contract_or_outside_window(self):
+        case=Case.objects.get(pk=self.create().json()["id"])
+        self.url=f"/api/cases/{case.pk}/"
+        case.stage="pago"
+        case.decree="D-PRUEBA"
+        case.payload["start"]="2026-12-16"
+        case.save()
+        self.login_as("requirente")
+        self.attach("formulario_bancario")
+        self.login_as("contabilidad")
+        part=case.installments.order_by("month").first().pk
+        with patch("django.utils.timezone.localdate",return_value=date(2026,12,17)):
+            self.assertEqual(self.detail()["payment_window"],{"min":"2026-12-16","max":"2026-12-17"})
+            self.do("pay",400,installment=part,paid_on="2026-12-15")
+            self.do("pay",400,installment=part,paid_on="2026-12-18")
+            case.payload["start"]="2026-07-01"
+            case.save(update_fields=["payload"])
+            self.assertEqual(self.detail()["payment_window"]["min"],"2026-10-17")
+            self.do("pay",400,installment=part,paid_on="2026-10-16")
+            self.do("pay",installment=part,paid_on="2026-10-17")
 
     def test_rejects_bad_totals_and_accepts_passport_with_initial_documents(self):
         bad={**self.payload,"amount":999999}
@@ -476,6 +513,94 @@ class WorkflowTest(TestCase):
         self.assertEqual(c.post("/api/logout/",{},content_type="application/json",HTTP_X_CSRFTOKEN=login.json()["csrf"]).status_code,200)
         self.assertEqual(c.get("/api/cases/").status_code,401)
 
+    def budget_case(self):
+        case=Case.objects.get(pk=self.create().json()["id"])
+        self.url=f"/api/cases/{case.pk}/"
+        self.login_as("secretaria_dea")
+        self.do("advance")
+        self.login_as("direccion_dea")
+        return case
+
+    def test_extension_only_routes_directly_and_other_consultations_return(self):
+        for area in ("extension","pregrado","postgrado"):
+            case=self.budget_case()
+            self.do("advance")
+            self.login_as("academica")
+            self.do("consult",specialty=area,note="Revisar antecedentes.")
+            self.login_as(area)
+            self.do("reply",consultation=case.consultations.get().pk,decision="approved")
+            case.refresh_from_db()
+            self.assertEqual(case.stage,"elaboracion" if area=="extension" else "academica")
+            self.assertEqual(case.events.latest("id").destination,case.stage)
+            self.login_as("personas")
+            self.assertEqual(self.detail()["pending"],area=="extension")
+            self.assertEqual(self.detail()["skipped_dean"],area=="extension")
+            if area!="extension":
+                self.login_as("academica")
+                self.do("advance")
+                self.assertEqual(self.detail()["stage"],"decanato")
+
+    def test_extension_does_not_override_another_observation(self):
+        case=self.budget_case()
+        self.do("advance")
+        self.login_as("academica")
+        for area in ("pregrado","extension"):
+            self.do("consult",specialty=area,note="Revisar.")
+        self.login_as("pregrado")
+        self.do("reply",consultation=case.consultations.get(specialty="pregrado").pk,
+                decision="observed",note="Aclarar horas.")
+        self.login_as("extension")
+        self.do("reply",consultation=case.consultations.get(specialty="extension").pk,decision="approved")
+        self.assertEqual(self.detail()["stage"],"academica")
+        self.login_as("academica")
+        self.do("advance",400)
+        self.do("advance",note="Horas revisadas.")
+        self.assertEqual(self.detail()["stage"],"decanato")
+
+    def test_assignment_restricted_to_active_personas_and_audited(self):
+        case=self.budget_case()
+        users=get_user_model().objects
+        colleague=users.create_user(username="colega",first_name="Analista",last_name="Dos")
+        Profile.objects.create(user=colleague,role="personas")
+        inactive=users.create_user(username="inactivo",is_active=False)
+        Profile.objects.create(user=inactive,role="personas")
+        personas=users.get(username="personas")
+        self.do("advance")
+        self.login_as("academica")
+        self.do("advance")
+        self.login_as("decanato")
+        self.do("advance")
+        self.assertEqual(self.detail()["analysts"],[])
+        self.do("assign",403,analyst_id=colleague.pk)
+        self.login_as("personas")
+        self.assertEqual({u["id"] for u in self.detail()["analysts"]},{personas.pk,colleague.pk})
+        self.do("claim",400)
+        for target in (inactive.pk,case.created_by_id,None,True):
+            self.do("assign",400,analyst_id=target)
+        self.do("advance",409,agreement="C")
+        self.do("assign",analyst_id=colleague.pk)
+        self.assertEqual(self.detail()["analyst"],"Analista Dos")
+        self.assertFalse(self.detail()["can_elaborate"])
+        self.assertTrue(self.detail()["can_assign"])
+        self.assertFalse(self.detail()["pending"])
+        self.assertFalse(self.c.get("/api/cases/").json()["cases"][0]["pending"])
+        colleague.is_active=False
+        colleague.save(update_fields=["is_active"])
+        self.assertTrue(self.c.get("/api/cases/").json()["cases"][0]["pending"])
+        colleague.is_active=True
+        colleague.save(update_fields=["is_active"])
+        self.do("advance",403,agreement="C")
+        self.assertEqual(self.c.post(self.url+"elaboration/",{"data":json.dumps({"version":self.detail()["version"]})}).status_code,403)
+        self.assertEqual(self.c.post(self.url+"documents/",{"kind":"convenio","file":pdf(),"version":self.detail()["version"]}).status_code,403)
+        self.login_as("colega")
+        self.assertTrue(self.detail()["pending"])
+        self.assertTrue(self.detail()["can_elaborate"])
+        self.do("assign",analyst_id=personas.pk)
+        self.assertIn("Analista Dos",self.detail()["events"][0]["note"])
+        self.assertEqual(self.detail()["analyst"],"personas")
+        self.login_as("personas")
+        self.assertTrue(self.detail()["can_elaborate"])
+
     def test_extension_pregrado_and_postgrado_receive_optional_consultations(self):
         from .flow import ROLES, SPECIALTIES
         self.assertEqual(set(SPECIALTIES),{"extension","pregrado","postgrado"})
@@ -502,10 +627,9 @@ class WorkflowTest(TestCase):
             self.assertNotIn("bank",detail)
             self.assertNotIn("identifier",detail["data"])
             self.do("reply",consultation=detail["consultations"][0]["id"],decision="approved")
-            self.assertEqual(self.detail()["stage"],"academica")
+            self.assertEqual(self.detail()["stage"],"elaboracion" if role=="postgrado" else "academica")
         self.login_as("academica")
-        self.do("advance")
-        self.assertEqual(self.detail()["stage"],"decanato")
+        self.do("advance",403)
 
     def test_retired_roles_cannot_sign_in_or_keep_session_access(self):
         for role in ("admin",):
@@ -646,7 +770,6 @@ class WorkflowTest(TestCase):
         case.stage="firma_autoridad"
         case.save()
         self.login_as("personas")
-        self.attach("firma_autoridad")
         self.do("advance",409)
         self.assertEqual(self.detail()["stage"],"firma_autoridad")
         self.do("classify_approval",403,exceeds_20_utm=True)
@@ -711,7 +834,6 @@ class WorkflowTest(TestCase):
         self.assertFalse(self.detail()["can_classify_approval"])
         self.do("classify_approval",403,exceeds_20_utm=True)
         self.login_as("personas")
-        self.attach("firma_autoridad")
         self.do("advance",exceeds_20_utm=True)
         self.assertEqual(self.detail()["approval_route"],"internal")
         self.assertEqual(self.detail()["stage"],"contraloria")

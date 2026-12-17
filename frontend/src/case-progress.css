@@ -93,7 +93,8 @@
   white-space: nowrap;
 }
 
-.case-progress-steps :is(.current, .cancelled) .case-progress-state {
+.case-progress-steps .skipped { color: #59697c }
+.case-progress-steps :is(.current, .cancelled, .skipped) .case-progress-state {
   position: static;
   display: block;
   width: auto;
