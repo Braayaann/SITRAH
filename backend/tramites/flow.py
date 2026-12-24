@@ -22,8 +22,8 @@ USER_MANAGER_ROLE = "direccion_dea"
 REVIEW = {"documental", "presupuesto", "academica", "decanato", "contabilidad"}
 INITIAL_DOCS = {"memo": "Memo o respaldo de la unidad", "identidad": "Identificación", "cv": "Currículum", "titulo": "Título, grado, alumno regular o afín", "experticia": "Certificado de experticia"}
 STAGE_DOCS = {
-    "elaboracion": {"convenio": "Convenio elaborado", "declaracion_simple":"Declaración jurada simple", "declaracion_consanguinidad":"Declaración jurada de consanguinidad"},
-    "firma_prestador": {"firma_prestador": "Convenio firmado por el prestador", "declaracion_simple_firmada":"Declaración simple firmada", "declaracion_consang_firmada":"Declaración de consanguinidad firmada"},
+    "elaboracion": {"convenio": "Convenio elaborado", "declaracion_simple":"Declaración jurada simple", "declaracion_consanguinidad":"Declaración jurada"},
+    "firma_prestador": {"firma_prestador": "Convenio firmado por el prestador", "declaracion_simple_firmada":"Declaración simple firmada", "declaracion_consang_firmada":"Declaración jurada firmada"},
     "contraloria": {"decreto": "Decreto tramitado"},
     "boletas": {"boleta": "Boleta de honorarios", "certificado_cuota": "Certificado de boleta", "informe": "Informe final de labores"},
 }
